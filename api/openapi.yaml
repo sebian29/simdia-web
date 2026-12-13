@@ -30,8 +30,12 @@ info:
     - Membaca satu objek di luar cakupan: 404 `TIDAK_DITEMUKAN`.
     - Menulis ke unit di luar cakupan: 403 `TIDAK_BERHAK`.
 
-    `peran:kelola` dan `audit:baca` hanya berlaku bila perannya berada di unit puncak. Perhitungan hak efektif
-    yang sama dipakai untuk memeriksa permintaan dan untuk `Saya.hak`.
+    `peran:kelola`, `audit:baca`, dan `kodefikasi:kelola` hanya berlaku bila perannya berada di unit puncak.
+    Perhitungan hak efektif yang sama dipakai untuk memeriksa permintaan dan untuk `Saya.hak`.
+
+    Peran pada unit nonaktif, atau unit di bawah induk nonaktif, tidak memberi hak apa pun kepada pemegangnya.
+    Turunan nonaktif tetap tercakup oleh peran di atasnya, supaya bisa diaktifkan lagi. Untuk batas pemberian hak
+    di bawah, peran milik sasaran dan peran yang diberikan atau dicabut tetap dihitung walau unitnya nonaktif.
 
     ### Batas pemberian hak
     "Administrator pusat" adalah pemegang `peran:kelola` di unit puncak; ia boleh memberi dan mencabut peran apa pun.
@@ -52,6 +56,7 @@ info:
     ## Data master
     - Unit puncak tidak bisa dipindah atau dinonaktifkan (409 `STATUS_TIDAK_SESUAI`), dan tidak ada unit puncak
       kedua (400). Memindahkan unit mensyaratkan cakupan `unit:kelola` atas induk lama dan induk baru.
+    - Menonaktifkan unit yang membuat pelaku kehilangan `unit:kelola` atas unit itu ditolak 422 `MENGUNCI_DIRI`.
     - Unit dan kode barang tidak dihapus, hanya dinonaktifkan. Simpul baru tidak boleh berada di bawah induk
       nonaktif. `kodeLokasi` unit dan kode barang unik (409 `KODE_GANDA`).
     - Kode barang harus kode induk ditambah satu segmen angka, paling dalam tingkat 7. Kode yang sudah punya
@@ -87,6 +92,7 @@ info:
     | 409 | `STATUS_TIDAK_SESUAI` | Status objek tidak mengizinkan tindakan ini |
     | 422 | `SIKLUS` | Induk berasal dari turunannya sendiri |
     | 422 | `ADMIN_TERAKHIR` | Administrator aktif terakhir tidak boleh hilang |
+    | 422 | `MENGUNCI_DIRI` | Menonaktifkan unit itu akan mencabut hak pelaku atasnya |
     | 422 | `KOREKSI_MELEBIHI` | Koreksi tambah melebihi sisa penyaluran asal yang belum dikembalikan |
     | 422 | `HARGA_TIDAK_ADA` | Koreksi tambah tanpa harga dan belum ada penerimaan sebelumnya |
     | 422 | `SATUAN_TIDAK_DIKENAL` | Satuan tidak terdaftar pada barang |

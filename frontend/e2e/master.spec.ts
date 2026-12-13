@@ -144,3 +144,18 @@ test('tanpa hak kelola tidak ada tombol ubah', async ({ page }) => {
 	);
 	await expect(page.getByRole('button', { name: /Tambah|Ubah/ })).toHaveCount(0);
 });
+
+test('tambah barang tanpa cabang persediaan aktif menampilkan penjelasan', async ({ page }) => {
+	await masuk(page, 'pengguna@contoh.test', 'Barang');
+	await expect(page.getByRole('heading', { name: 'Barang persediaan' })).toBeVisible();
+	await page.evaluate(() => {
+		const data = JSON.parse(localStorage.getItem('simdia.mock.v3')!);
+		data.kodeBarang.find((k: { kode: string }) => k.kode === '1.1.7').aktif = false;
+		localStorage.setItem('simdia.mock.v3', JSON.stringify(data));
+	});
+	await page.reload();
+	await page.getByRole('button', { name: 'Tambah barang' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Tambah barang' });
+	await expect(dialog).toContainText('cabang 1.1.7 Persediaan belum ada atau nonaktif');
+	await expect(dialog.getByRole('tree')).toHaveCount(0);
+});

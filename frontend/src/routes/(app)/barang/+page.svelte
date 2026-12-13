@@ -205,6 +205,11 @@
 								<button type="button" onclick={muatCabang}>Coba lagi</button>
 							{:else if !cabang}
 								<p role="status">Memuat kodefikasi...</p>
+							{:else if !cabang.length}
+								<p>
+									Tidak ada kode yang bisa dipilih: cabang 1.1.7 Persediaan belum ada atau
+									nonaktif, atau belum punya turunan. Hubungi administrator kodefikasi.
+								</p>
 							{:else}
 								<div class="gulung">
 									<Pohon

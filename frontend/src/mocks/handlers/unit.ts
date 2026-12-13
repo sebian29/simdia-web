@@ -130,6 +130,15 @@ export const unit = [
 		}
 		const ganda = kodeGanda(baru.kodeLokasi, lama.id);
 		if (ganda) return ganda;
+		if (
+			lama.aktif &&
+			!baru.aktif &&
+			!unitDiizinkan(pelaku, 'unit:kelola', lama.id).has(lama.id)
+		) {
+			const pesan =
+				'Hak Anda mengelola unit ini berasal dari unit ini sendiri. Minta administrator di unit atasnya untuk menonaktifkannya.';
+			return galat(422, 'MENGUNCI_DIRI', pesan, { aktif: pesan });
+		}
 
 		const sebelum = { ...lama };
 		Object.assign(lama, baru);

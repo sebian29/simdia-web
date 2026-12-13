@@ -30,7 +30,7 @@ export const SEMUA_HAK: Hak[] = [
 ];
 
 /** Menyangkut seluruh pemda, jadi hanya berlaku bila perannya berada di unit puncak. */
-const HAK_PUSAT: Hak[] = ['peran:kelola', 'audit:baca'];
+const HAK_PUSAT: Hak[] = ['peran:kelola', 'audit:baca', 'kodefikasi:kelola'];
 
 /** Hanya boleh diberikan atau dikelola oleh yang juga memilikinya di unit itu. */
 const HAK_ADMINISTRATIF: Hak[] = [
@@ -48,23 +48,39 @@ const unitPuncak = (unitId: string) =>
 
 const hakPeran = (kode: string) => db.data.peran.find((p) => p.kode === kode)?.hak ?? [];
 
-/**
- * Unit tempat `hak` berlaku bagi akun: unit tiap peran yang memilikinya beserta seluruh
- * turunannya. Satu-satunya tempat hak efektif dihitung.
- */
-export function unitDiizinkan(akun: AkunMock, hak: Hak): Set<string> {
+/** Unit beserta semua induknya aktif; `kecuali` dianggap sudah nonaktif. */
+function unitBerlaku(unitId: string, kecuali?: string): boolean {
+	const unit = db.data.unit.find((u) => u.id === unitId);
+	if (!unit?.aktif || unit.id === kecuali) return false;
+	return unit.parentId === null || unitBerlaku(unit.parentId, kecuali);
+}
+
+/** Unit tiap peran dalam `peran` yang memuat `hak`, beserta seluruh turunannya. */
+function cakupanPeran(peran: AkunMock['peran'], hak: Hak): Set<string> {
 	const diizinkan = new Set<string>();
 	const tambah = (unitId: string) => {
 		if (diizinkan.has(unitId)) return;
 		diizinkan.add(unitId);
 		for (const anak of db.data.unit) if (anak.parentId === unitId) tambah(anak.id);
 	};
-	for (const { kode, unitId } of akun.peran) {
+	for (const { kode, unitId } of peran) {
 		if (!hakPeran(kode).includes(hak)) continue;
 		if (HAK_PUSAT.includes(hak) && !unitPuncak(unitId)) continue;
 		tambah(unitId);
 	}
 	return diizinkan;
+}
+
+/**
+ * Unit tempat akun boleh memakai `hak`; satu-satunya tempat hak efektif dihitung. Peran di unit
+ * nonaktif (atau di bawah induk nonaktif) tidak memberi apa pun, tetapi turunan nonaktif tetap
+ * tercakup supaya bisa diaktifkan lagi. `akanNonaktif` menghitung keadaan sesudah unit itu mati.
+ */
+export function unitDiizinkan(akun: AkunMock, hak: Hak, akanNonaktif?: string): Set<string> {
+	return cakupanPeran(
+		akun.peran.filter((r) => unitBerlaku(r.unitId, akanNonaktif)),
+		hak
+	);
 }
 
 export const hakEfektif = (akun: AkunMock) =>
@@ -79,7 +95,8 @@ export function bolehKelola(pelaku: AkunMock, sasaran: AkunMock) {
 		adminPusat(pelaku) ||
 		HAK_ADMINISTRATIF.every((hak) => {
 			const punya = unitDiizinkan(pelaku, hak);
-			return [...unitDiizinkan(sasaran, hak)].every((unitId) => punya.has(unitId));
+			// Peran sasaran dihitung apa adanya: unit yang sedang nonaktif bisa diaktifkan lagi.
+			return [...cakupanPeran(sasaran.peran, hak)].every((unitId) => punya.has(unitId));
 		})
 	);
 }
