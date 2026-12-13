@@ -1,0 +1,26 @@
+:root {
+	color-scheme: light;
+	font-family: system-ui, sans-serif;
+	line-height: 1.5;
+	color: #1a1a1a;
+	background: #ffffff;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+}
+
+a {
+	color: #0b3d91;
+}
+
+:focus-visible {
+	outline: 3px solid #0b57d0;
+	outline-offset: 2px;
+}
