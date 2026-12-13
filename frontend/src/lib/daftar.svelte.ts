@@ -2,6 +2,18 @@ import { GalatApi } from './api/client.ts';
 
 export const UKURAN_HALAMAN = 20;
 
+/** Seluruh baris satu daftar, untuk pilihan formulir; 100 adalah ukuran halaman terbesar. */
+export async function semuaBaris<T>(
+	ambilHalaman: (query: { halaman: number; ukuran: number }) => Promise<{ data: T[]; total: number }>
+): Promise<T[]> {
+	const semua: T[] = [];
+	for (let halaman = 1; ; halaman++) {
+		const { data, total } = await ambilHalaman({ halaman, ukuran: 100 });
+		semua.push(...data);
+		if (!data.length || semua.length >= total) return semua;
+	}
+}
+
 /** Keadaan satu daftar berhalaman untuk `Tabel`. `data` bernilai null sebelum berhasil dimuat. */
 export class Daftar<T> {
 	data = $state.raw<T[] | null>(null);

@@ -49,7 +49,7 @@ const unitPuncak = (unitId: string) =>
 const hakPeran = (kode: string) => db.data.peran.find((p) => p.kode === kode)?.hak ?? [];
 
 /** Unit beserta semua induknya aktif; `kecuali` dianggap sudah nonaktif. */
-function unitBerlaku(unitId: string, kecuali?: string): boolean {
+export function unitBerlaku(unitId: string, kecuali?: string): boolean {
 	const unit = db.data.unit.find((u) => u.id === unitId);
 	if (!unit?.aktif || unit.id === kecuali) return false;
 	return unit.parentId === null || unitBerlaku(unit.parentId, kecuali);

@@ -494,6 +494,18 @@ export interface paths {
          * Mencatat satu dokumen transaksi
          * @description `Idempotency-Key` unik per pengguna. Permintaan ulang dengan kunci yang sama tidak membuat
          *     transaksi baru; balasannya transaksi yang sudah tercatat.
+         *
+         *     Stok dihitung ulang untuk semua unit sebelum disimpan; bila ada dokumen (termasuk yang sudah
+         *     tercatat) yang tidak bisa dihitung, tidak ada yang tersimpan. Transaksi bertanggal mundur mengubah
+         *     nilai dan alokasi dokumen sesudahnya.
+         *
+         *     - `TRANSFER` cukup dengan hak di unit asal; unit tujuan harus aktif dan berbeda, dan ikut melihat
+         *       transaksinya. `PENYALURAN` wajib punya `penerima` atau `unitTujuanId`.
+         *     - `biaya` hanya untuk `SALDO_AWAL`, `PEMBELIAN`, `HIBAH`, dan `PENGALIHAN_STATUS`.
+         *     - `hargaSatuan` diabaikan untuk jenis keluar, dan untuk `KOREKSI_TAMBAH` yang memakai `asalItemId`.
+         *     - `asalItemId` harus baris `PENYALURAN` aktif untuk barang dan unit yang sama, tidak sesudah tanggal
+         *       koreksi.
+         *     - `qty` x faktor satuan harus pas dua angka desimal; tidak dibulatkan.
          */
         post: operations["buatTransaksi"];
         delete?: never;
@@ -532,7 +544,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Membatalkan dengan alasan; ditolak bila stok menjadi minus atau periode tertutup */
+        /**
+         * Membatalkan dengan alasan; ditolak bila stok menjadi minus atau periode tertutup
+         * @description Ditolak hanya bila tanpa transaksi ini ada dokumen yang tidak bisa dihitung; `detail` menyebut semua
+         *     nomor dokumennya: 409 `STOK_KURANG` bila stok menjadi minus, 422 `KOREKSI_MELEBIHI` atau
+         *     `HARGA_TIDAK_ADA` bila koreksi tambah kehilangan sumber harganya. Pembelian yang sudah terpakai
+         *     boleh dibatalkan bila stok lain mencukupi; nilai dokumen sesudahnya dihitung ulang.
+         *     `TRANSFER` cukup dengan hak di unit asal.
+         */
         post: operations["batalkanTransaksi"];
         delete?: never;
         options?: never;
@@ -2115,6 +2134,7 @@ export interface operations {
             403: components["responses"]["Galat403"];
             404: components["responses"]["Galat404"];
             409: components["responses"]["Galat409"];
+            422: components["responses"]["Galat422"];
         };
     };
     daftarStok: {

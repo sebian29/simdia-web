@@ -12,6 +12,8 @@ export interface DataMock {
 	kodeBarang: Omit<Skema['KodeBarang'], 'punyaAnak'>[];
 	barang: Skema['Barang'][];
 	transaksi: Skema['Transaksi'][];
+	/** `Idempotency-Key` per pengguna ke id transaksi; tidak ada pada data tersimpan lama. */
+	idempoten?: Record<string, string>;
 	opname: Skema['Opname'][];
 	periode: Skema['Periode'][];
 	audit: Skema['Audit'][];
