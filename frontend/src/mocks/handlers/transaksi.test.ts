@@ -522,7 +522,8 @@ describe('transfer', () => {
 		await expect(batal(t.id)).rejects.toMatchObject({
 			status: 409,
 			kode: 'STOK_KURANG',
-			message: expect.stringContaining('KL-B')
+			// KL-B berada di Dinas B, di luar cakupan pembatal.
+			message: expect.stringContaining('dokumen di unit lain')
 		});
 	});
 
@@ -660,5 +661,73 @@ describe('isian', () => {
 		expect(k).toMatchObject({ unitTujuanId: 'u-kuasa-a', total: '1000.00' });
 		expect(k).not.toHaveProperty('penerima');
 		expect(k.item[0]).not.toHaveProperty('hargaSatuan');
+	});
+});
+
+describe('pesan galat tidak menyebut dokumen di luar cakupan', () => {
+	const diB = { unitId: 'u-dinas-b' };
+
+	/** `p-pembantu` dipindah ke Dinas B: cakupannya tidak beririsan dengan `p-pengguna`. */
+	async function diUnitLain(aksi: () => Promise<unknown>) {
+		db.data.pengguna.find((p) => p.id === 'p-pembantu')!.peran[0].unitId = 'u-dinas-b';
+		sebagai('p-pembantu');
+		await aksi();
+		sebagai('p-pengguna');
+	}
+
+	const galatDari = (aksi: Promise<unknown>) =>
+		aksi.then(
+			() => {
+				throw new Error('seharusnya ditolak');
+			},
+			(galat) => galat as { status: number; kode: string; message: string }
+		);
+
+	test('batal: stok menjadi minus di unit lain', async () => {
+		const pembelian = await beli('BL-1', '10', '1000');
+		await pindah('TF-1', '4');
+		await diUnitLain(() => salur('RAHASIA-1', '3', { ...diB, tanggal: '2026-03-02' }));
+
+		const galat = await galatDari(batal(pembelian.id));
+
+		expect(galat).toMatchObject({ status: 409, kode: 'STOK_KURANG' });
+		expect(galat.message).toContain('TF-1');
+		expect(galat.message).toContain('dokumen di unit lain (Pulpen: stok menjadi minus)');
+		expect(galat.message).not.toContain('RAHASIA');
+	});
+
+	test('batal: koreksi di unit lain kehilangan asal atau harganya', async () => {
+		await beli('BL-1', '10', '1000');
+		const transfer = await pindah('TF-1', '4');
+		await diUnitLain(async () => {
+			const asal = await salur('RAHASIA-1', '1', { ...diB, tanggal: '2026-03-02' });
+			await koreksi('RAHASIA-2', pulpen('1', { asalItemId: asal.item[0].id }), {
+				...diB,
+				tanggal: '2026-03-03'
+			});
+			await koreksi('RAHASIA-3', pulpen('2'), { ...diB, tanggal: '2026-03-04' });
+		});
+
+		const galat = await galatDari(batal(transfer.id));
+
+		expect(galat.message).toContain('koreksi tambah kehilangan penyaluran asalnya');
+		expect(galat.message).toContain('koreksi tambah kehilangan sumber harganya');
+		expect(galat.message).not.toMatch(/RAHASIA|2026-/);
+	});
+
+	test('catat: tanggal mundur yang membuat dokumen tak terlihat minus, tanpa nomor dan angka', async () => {
+		// Boleh mencatat di Dinas B, tetapi tidak membaca transaksinya.
+		db.data.peran.push({ id: 'r-catat', kode: 'CATAT', nama: 'Pencatat', hak: ['transaksi:buat'] });
+		await diUnitLain(async () => {
+			await beli('BL-B', '5', '1000', diB);
+			await salur('RAHASIA-1', '5', { ...diB, tanggal: '2026-03-10' });
+		});
+		db.data.pengguna
+			.find((p) => p.id === 'p-pengguna')!
+			.peran.push({ kode: 'CATAT', unitId: 'u-dinas-b', unitNama: 'Dinas Contoh B' });
+
+		const galat = await galatDari(salur('KL-B', '1', { ...diB, tanggal: '2026-03-05' }));
+
+		expect(galat.message).toBe('Stok Pulpen akan minus pada dokumen di unit lain.');
 	});
 });

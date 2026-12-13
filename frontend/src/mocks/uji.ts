@@ -101,6 +101,11 @@ export const hitungFisik = (id: string, fisik: Record<string, string | null>) =>
 export const sahkan = (id: string, nomorBa = 'BA-1') =>
 	ambil(api.POST('/api/opname/{id}/sahkan', { params: { path: { id } }, body: { nomorBa } }));
 
+export const batalOpname = (id: string, alasan = 'Salah hitung') =>
+	ambil(
+		api.POST('/api/opname/{id}/batalkan', { params: { path: { id } }, body: { alasan } })
+	);
+
 /** Membuat opname lalu mengesahkannya; fisik yang tidak diisi dianggap sama dengan buku. */
 export async function opnameSah(
 	ubahan: Partial<Skema['OpnameInput']> = {},

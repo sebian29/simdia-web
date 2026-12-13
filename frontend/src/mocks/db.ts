@@ -10,7 +10,8 @@ export interface DataMock {
 	peran: Skema['Peran'][];
 	/** `punyaAnak` dihitung saat dibaca, tidak disimpan. */
 	kodeBarang: Omit<Skema['KodeBarang'], 'punyaAnak'>[];
-	barang: Skema['Barang'][];
+	/** `bolehUbah` bergantung pada pemanggil, jadi dihitung saat dibaca. */
+	barang: Omit<Skema['Barang'], 'bolehUbah'>[];
 	transaksi: Skema['Transaksi'][];
 	/** `Idempotency-Key` per pengguna ke id transaksi; tidak ada pada data tersimpan lama. */
 	idempoten?: Record<string, string>;
@@ -21,7 +22,7 @@ export interface DataMock {
 	tokenReset: { token: string; penggunaId: string; berlakuSampai: number }[];
 }
 
-const KUNCI = 'simdia.mock.v3';
+const KUNCI = 'simdia.mock.v4';
 
 const nip = (n: number) => String(n).padStart(18, '0');
 
@@ -186,14 +187,14 @@ function kodeBarangContoh(): DataMock['kodeBarang'] {
 	});
 }
 
-function barangContoh(): Skema['Barang'][] {
+function barangContoh(): DataMock['barang'] {
 	const barang = (
 		id: string,
 		kode: string,
 		nama: string,
 		satuanDasar: string,
 		satuan: Skema['Satuan'][] = []
-	): Skema['Barang'] => ({
+	): DataMock['barang'][number] => ({
 		id,
 		kodeBarangId: `kb-${kode}`,
 		kode,

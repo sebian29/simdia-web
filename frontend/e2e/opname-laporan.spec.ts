@@ -243,3 +243,43 @@ test('admin tidak bisa membuka laporan dan pimpinan tidak bisa membuat opname', 
 	await page.goto('/laporan/persediaan');
 	await judul(page, 'Akses ditolak');
 });
+
+test('opname sah yang dibatalkan membatalkan koreksinya, dan opname baru bisa dibuat', async ({
+	page
+}) => {
+	await masuk(page);
+	await beli(page, 'BELI-001', '2026-03-01', '10', '1000');
+	await opname(page, '8', 'BA-001');
+
+	await page.getByRole('button', { name: 'Batalkan opname' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Batalkan opname' });
+	await dialog.getByRole('button', { name: 'Ya, batalkan' }).click();
+	await expect(dialog.getByText('Wajib diisi')).toBeVisible();
+	await dialog.getByLabel('Alasan').fill('Salah hitung');
+	await dialog.getByRole('button', { name: 'Ya, batalkan' }).click();
+	await expect(dialog).toBeHidden();
+
+	const utama = page.getByRole('main');
+	await expect(utama).toContainText('Dibatalkan');
+	await expect(utama).toContainText('Salah hitung');
+	await expect(page.getByRole('button', { name: 'Batalkan opname' })).toHaveCount(0);
+
+	await menu(page, 'Transaksi');
+	await page.getByRole('link', { name: 'Rincian BA-001' }).click();
+	await expect(utama).toContainText('Dibatalkan');
+
+	await opname(page, '10', 'BA-002');
+	await menu(page, 'Stock opname');
+	await expect(page.getByRole('row').filter({ hasText: 'BA-001' })).toContainText('Dibatalkan');
+	await expect(page.getByRole('row').filter({ hasText: 'BA-002' })).toContainText('Disahkan');
+});
+
+test('barang yang sudah bertransaksi tidak bisa diubah pengurus unit', async ({ page }) => {
+	await masuk(page);
+	await beli(page, 'BELI-001', '2026-03-01', '10', '1000');
+	await menu(page, 'Barang');
+
+	await expect(page.getByRole('button', { name: 'Ubah Map folder plastik' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Ubah Pulpen' })).toHaveCount(0);
+	await expect(page.getByRole('main')).toContainText('hanya bisa diubah pengelola barang');
+});

@@ -1,14 +1,20 @@
 import { http, HttpResponse } from 'msw';
 import type { components } from '#lib/api/schema.d.ts';
 import { cekFaktor, cekWajib } from '#lib/validasi.ts';
-import { db, type DataMock } from '../db.ts';
-import { halamanDari, periksaHak, tidakDitemukan } from './akses.ts';
+import { db, type AkunMock, type DataMock } from '../db.ts';
+import {
+	halamanDari,
+	periksaHak,
+	punyaDiPuncak,
+	tidakDitemukan,
+	unitDiizinkan
+} from './akses.ts';
 import { catat } from './audit.ts';
 import { badan, galat, tidakSah } from './galat.ts';
 
 type Skema = components['schemas'];
 type Simpul = DataMock['kodeBarang'][number];
-type Barang = Skema['Barang'];
+type Barang = DataMock['barang'][number];
 
 const LEVEL_BARANG = 7;
 
@@ -41,6 +47,19 @@ function kodeGanda(kode: string, kecuali?: string) {
 		kode: 'Kode barang sudah dipakai'
 	});
 }
+
+const bertransaksi = (barangId: string) =>
+	db.data.transaksi.some((t) => t.item.some((i) => i.barangId === barangId));
+
+/** Barang dipakai semua SKPD, jadi sesudah bertransaksi hanya unit puncak yang boleh mengubahnya. */
+const bolehUbah = (akun: AkunMock, barangId: string) =>
+	unitDiizinkan(akun, 'barang:kelola').size > 0 &&
+	(!bertransaksi(barangId) || punyaDiPuncak(akun, 'barang:kelola'));
+
+const barangUntuk = (akun: AkunMock) => (b: Barang): Skema['Barang'] => ({
+	...b,
+	bolehUbah: bolehUbah(akun, b.id)
+});
 
 /** Pemeriksaan nama, satuan dasar, dan konversi; `rapi` memuat faktor dua desimal. */
 function periksaBarang({ nama, satuanDasar, satuan }: Omit<Barang, 'id' | 'kodeBarangId' | 'kode' | 'nusp'>) {
@@ -159,14 +178,14 @@ export const barang = [
 			(a, b) =>
 				a.kode.localeCompare(b.kode, 'id', { numeric: true }) || a.nusp.localeCompare(b.nusp)
 		);
-		return halamanDari(request, baris, (b) => [b.kode, b.nusp, b.nama]);
+		return halamanDari(request, baris.map(barangUntuk(akun)), (b) => [b.kode, b.nusp, b.nama]);
 	}),
 
 	http.get('*/api/barang/:id', ({ params }) => {
 		const akun = periksaHak('barang:baca');
 		if (akun instanceof Response) return akun;
 		const barang = db.data.barang.find((b) => b.id === params.id);
-		return barang ? HttpResponse.json(barang) : tidakDitemukan();
+		return barang ? HttpResponse.json(barangUntuk(akun)(barang)) : tidakDitemukan();
 	}),
 
 	http.post('*/api/barang', async ({ request }) => {
@@ -204,7 +223,7 @@ export const barang = [
 		db.data.barang.push(baru);
 		catat('BARANG_DIBUAT', 'barang', baru.id, null, { ...baru });
 		db.simpan();
-		return HttpResponse.json(baru, { status: 201 });
+		return HttpResponse.json(barangUntuk(akun)(baru), { status: 201 });
 	}),
 
 	http.patch('*/api/barang/:id', async ({ params, request }) => {
@@ -214,6 +233,10 @@ export const barang = [
 
 		const lama = db.data.barang.find((b) => b.id === params.id);
 		if (!lama) return tidakDitemukan();
+		if (!bolehUbah(akun, lama.id)) {
+			const pesan = 'Barang yang sudah bertransaksi hanya bisa diubah pengelola barang di unit puncak';
+			return galat(403, 'TIDAK_BERHAK', pesan);
+		}
 		const nama = isi.nama === undefined ? lama.nama : teks(isi.nama);
 		const satuanDasar =
 			isi.satuanDasar === undefined ? lama.satuanDasar : teks(isi.satuanDasar);
@@ -223,10 +246,7 @@ export const barang = [
 			satuan: isi.satuan ?? lama.satuan
 		});
 		if (balasan) return balasan;
-		if (
-			satuanDasar !== lama.satuanDasar &&
-			db.data.transaksi.some((t) => t.item.some((i) => i.barangId === lama.id))
-		) {
+		if (satuanDasar !== lama.satuanDasar && bertransaksi(lama.id)) {
 			const pesan = 'Satuan dasar barang yang sudah bertransaksi tidak bisa diubah';
 			return galat(422, 'SATUAN_DASAR_TERPAKAI', pesan, { satuanDasar: pesan });
 		}
@@ -235,6 +255,6 @@ export const barang = [
 		Object.assign(lama, { nama, satuanDasar, satuan: rapi });
 		catat('BARANG_DIUBAH', 'barang', lama.id, sebelum, { ...lama });
 		db.simpan();
-		return HttpResponse.json(lama);
+		return HttpResponse.json(barangUntuk(akun)(lama));
 	})
 ];

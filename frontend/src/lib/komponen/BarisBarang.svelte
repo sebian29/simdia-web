@@ -119,7 +119,7 @@
 				inputmode="decimal"
 				opsional={koreksi}
 				petunjuk={[
-					koreksi ? 'Kosongkan untuk memakai harga penerimaan terakhir.' : '',
+					koreksi ? 'Kosongkan untuk memakai harga penerimaan terakhir di unit ini.' : '',
 					`Per ${baris.satuan || 'satuan'}. ${dibaca(baris.harga)}`
 				]
 					.join(' ')

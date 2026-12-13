@@ -100,7 +100,11 @@ export function nilaiBarang(kejadian: Kejadian[]): HasilNilai {
 	const alokasi: Alokasi[] = [];
 	/** Bagian yang diambil tiap kejadian keluar dan belum dikembalikan koreksi. */
 	const belumKembali = new Map<string, Bagian[]>();
-	let penerimaan: Bagian | undefined;
+	/**
+	 * Lapisan berharga terakhir yang masuk ke tiap unit (penerimaan atau transfer), sebagaimana saat
+	 * masuk: sumber harga masuk yang tidak diberi nilai.
+	 */
+	const penerimaan = new Map<string, Bagian>();
 
 	/** `sort` stabil, jadi lapisan yang seri mempertahankan urutan saat diambil dari asalnya. */
 	function tambah(baru: Lapisan) {
@@ -127,8 +131,9 @@ export function nilaiBarang(kejadian: Kejadian[]): HasilNilai {
 			return nilai;
 		}
 		if (k.nilai !== undefined) return k.nilai;
-		if (!penerimaan) throw new HargaTidakAda(k.id);
-		return kaliBagi(penerimaan.nilai, k.qty, penerimaan.qty);
+		const terakhir = penerimaan.get(k.unitId);
+		if (!terakhir) throw new HargaTidakAda(k.id);
+		return kaliBagi(terakhir.nilai, k.qty, terakhir.qty);
 	}
 
 	for (const k of berurut) {
@@ -142,7 +147,9 @@ export function nilaiBarang(kejadian: Kejadian[]): HasilNilai {
 				qty: k.qty,
 				nilai: hargaMasuk(k)
 			});
-			if (!k.koreksi && k.nilai !== undefined) penerimaan = { qty: k.qty, nilai: k.nilai };
+			if (!k.koreksi && k.nilai !== undefined) {
+				penerimaan.set(k.unitId, { qty: k.qty, nilai: k.nilai });
+			}
 			continue;
 		}
 
@@ -176,6 +183,7 @@ export function nilaiBarang(kejadian: Kejadian[]): HasilNilai {
 					qty,
 					nilai
 				});
+				penerimaan.set(k.unitTujuanId!, { qty, nilai });
 			}
 		}
 	}

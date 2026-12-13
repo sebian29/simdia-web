@@ -8,7 +8,13 @@
 	import Formulir from '#lib/komponen/Formulir.svelte';
 	import Isian from '#lib/komponen/Isian.svelte';
 	import Tabel, { type Kolom } from '#lib/komponen/Tabel.svelte';
-	import { NAMA_SEMESTER, rentangSemester, semesterDari, type Semester } from '#lib/periode.ts';
+	import {
+		NAMA_SEMESTER,
+		NAMA_STATUS_OPNAME,
+		rentangSemester,
+		semesterDari,
+		type Semester
+	} from '#lib/periode.ts';
 	import { cabangAktif } from '#lib/pohon.ts';
 	import { hariIni } from '#lib/transaksi.ts';
 	import { namaUnit } from '#lib/unit.ts';
@@ -37,7 +43,7 @@
 		{ judul: 'Unit', isi: (o) => nama(o.unitId) },
 		{ judul: 'Semester', isi: (o) => `${NAMA_SEMESTER[o.semester]} ${o.tahun}` },
 		{ judul: 'Nomor berita acara', isi: (o) => o.nomorBa ?? '' },
-		{ judul: 'Status', isi: (o) => (o.status === 'SAH' ? 'Disahkan' : 'Draf') }
+		{ judul: 'Status', isi: (o) => NAMA_STATUS_OPNAME[o.status] }
 	]);
 
 	async function muatPilihan() {

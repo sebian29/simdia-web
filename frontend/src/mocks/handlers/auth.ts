@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw';
 import type { components } from '#lib/api/schema.d.ts';
 import { cekEmail, cekNip, cekPassword, cekWajib } from '#lib/validasi.ts';
 import { db, type AkunMock } from '../db.ts';
-import { akunSesi, hakEfektif } from './akses.ts';
+import { akunSesi, hakEfektif, unitBerlaku } from './akses.ts';
 import { catat } from './audit.ts';
 import { badan, galat, tidakSah } from './galat.ts';
 
@@ -90,12 +90,14 @@ export const auth = [
 	}),
 
 	http.get('*/api/publik/unit', () =>
-		HttpResponse.json(db.data.unit.filter((u) => u.aktif).map(({ id, nama }) => ({ id, nama })))
+		HttpResponse.json(
+			db.data.unit.filter((u) => unitBerlaku(u.id)).map(({ id, nama }) => ({ id, nama }))
+		)
 	),
 
 	http.post('*/api/auth/register', async ({ request }) => {
 		const { nama, nip, email, unitId, password } = await badan<Skema['RegisterInput']>(request);
-		const unit = db.data.unit.find((u) => u.id === unitId && u.aktif);
+		const unit = db.data.unit.find((u) => u.id === unitId && unitBerlaku(u.id));
 		const salah = tidakSah({
 			nama: cekWajib(nama),
 			nip: cekNip(nip),

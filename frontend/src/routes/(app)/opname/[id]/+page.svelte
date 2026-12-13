@@ -8,7 +8,7 @@
 	import Dialog from '#lib/komponen/Dialog.svelte';
 	import Formulir from '#lib/komponen/Formulir.svelte';
 	import Isian from '#lib/komponen/Isian.svelte';
-	import { NAMA_SEMESTER } from '#lib/periode.ts';
+	import { NAMA_SEMESTER, NAMA_STATUS_OPNAME } from '#lib/periode.ts';
 	import { namaUnit } from '#lib/unit.ts';
 	import { cekWajib } from '#lib/validasi.ts';
 
@@ -27,6 +27,8 @@
 	let penyaluran = $state.raw<Skema['Transaksi'][]>([]);
 	/** null bila dialog pengesahan tertutup. */
 	let nomorBa = $state<string | null>(null);
+	/** null bila dialog pembatalan tertutup. */
+	let alasan = $state<string | null>(null);
 
 	let judul = $derived(
 		opname ? `Stock opname ${NAMA_SEMESTER[opname.semester]} ${opname.tahun}` : 'Stock opname'
@@ -157,6 +159,18 @@
 		tersimpan = 'Opname disahkan';
 		nomorBa = null;
 	}
+
+	async function batalkan() {
+		const hasil = await ambil(
+			api.POST('/api/opname/{id}/batalkan', {
+				params: { path: { id: opname!.id } },
+				body: { alasan: alasan! }
+			})
+		);
+		pakai(hasil);
+		tersimpan = 'Opname dibatalkan';
+		alasan = null;
+	}
 </script>
 
 <svelte:head><title>{judul} - SIMDIA</title></svelte:head>
@@ -178,10 +192,14 @@
 		<dt>Tanggal opname</dt>
 		<dd>{o.tanggal}</dd>
 		<dt>Status</dt>
-		<dd>{o.status === 'SAH' ? 'Disahkan' : 'Draf'}</dd>
+		<dd>{NAMA_STATUS_OPNAME[o.status]}</dd>
 		{#if o.nomorBa}
 			<dt>Nomor berita acara</dt>
 			<dd>{o.nomorBa}</dd>
+		{/if}
+		{#if o.alasanBatal}
+			<dt>Alasan batal</dt>
+			<dd>{o.alasanBatal}</dd>
 		{/if}
 	</dl>
 
@@ -233,7 +251,7 @@
 											aria-invalid={salahAsal ? 'true' : undefined}
 											aria-describedby={salahAsal ? `salah-asal-${n}` : undefined}
 										>
-											<option value="">Harga penerimaan terakhir</option>
+											<option value="">Harga penerimaan terakhir unit ini</option>
 											{#each pilihanAsal(i) as p (p.id)}
 												<option value={p.id}>{p.label}</option>
 											{/each}
@@ -286,6 +304,11 @@
 				Selisih dicatat sebagai transaksi koreksi bernomor {o.nomorBa}.
 				<a href="/transaksi">Lihat daftar transaksi</a>
 			</p>
+			{#if sesi.punya('opname:kelola')}
+				<button type="button" onclick={() => (alasan = '')}>Batalkan opname</button>
+			{/if}
+		{:else if o.status === 'BATAL'}
+			<p>Transaksi koreksi bernomor {o.nomorBa} sudah dibatalkan.</p>
 		{/if}
 	{/if}
 {/if}
@@ -306,6 +329,23 @@
 						bind:value={nomorBa}
 						galat={errors.nomorBa}
 					/>
+				{/if}
+			{/snippet}
+		</Formulir>
+	{/if}
+</Dialog>
+
+<Dialog judul="Batalkan opname" terbuka={alasan !== null} ontutup={() => (alasan = null)}>
+	{#if alasan !== null}
+		<p>Semua transaksi koreksi dari opname ini ikut dibatalkan, dan stok dihitung ulang.</p>
+		<Formulir
+			periksa={() => ({ alasan: cekWajib(alasan ?? '') })}
+			onkirim={batalkan}
+			tombol="Ya, batalkan"
+		>
+			{#snippet children(errors)}
+				{#if alasan !== null}
+					<Isian label="Alasan" name="alasan" bind:value={alasan} galat={errors.alasan} />
 				{/if}
 			{/snippet}
 		</Formulir>

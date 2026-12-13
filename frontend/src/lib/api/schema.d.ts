@@ -165,7 +165,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Unit aktif untuk formulir pendaftaran (tanpa login) */
+        /** Unit untuk formulir pendaftaran (tanpa login); hanya yang aktif beserta semua induknya */
         get: operations["daftarUnitPublik"];
         put?: never;
         post?: never;
@@ -476,7 +476,12 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Mengubah nama, satuan dasar, atau konversi satuan */
+        /**
+         * Mengubah nama, satuan dasar, atau konversi satuan
+         * @description Barang dipakai semua SKPD dan laporannya. Sesudah ada transaksi apa pun atas barang itu (juga yang
+         *     dibatalkan), perubahan hanya boleh oleh pemegang `barang:kelola` di unit puncak (403 `TIDAK_BERHAK`).
+         *     `Barang.bolehUbah` memuat hasil aturan ini untuk pemanggil.
+         */
         patch: operations["ubahBarang"];
         trace?: never;
     };
@@ -550,12 +555,13 @@ export interface paths {
         /**
          * Membatalkan dengan alasan; ditolak bila stok menjadi minus atau periode tertutup
          * @description Ditolak hanya bila tanpa transaksi ini ada dokumen yang tidak bisa dihitung; `detail` menyebut semua
-         *     nomor dokumennya: 409 `STOK_KURANG` bila stok menjadi minus, 422 `KOREKSI_MELEBIHI` atau
+         *     nomor dokumennya (yang di luar cakupan disebut umum): 409 `STOK_KURANG` bila stok menjadi minus, 422 `KOREKSI_MELEBIHI` atau
          *     `HARGA_TIDAK_ADA` bila koreksi tambah kehilangan sumber harganya. Pembelian yang sudah terpakai
          *     boleh dibatalkan bila stok lain mencukupi; nilai dokumen sesudahnya dihitung ulang.
          *     `TRANSFER` cukup dengan hak di unit asal.
          *
-         *     Transaksi ber-`opnameId` tidak bisa dibatalkan (422 `KOREKSI_OPNAME`); perbaiki lewat opname baru.
+         *     Transaksi ber-`opnameId` tidak bisa dibatalkan sendiri (422 `KOREKSI_OPNAME`): batalkan opname-nya
+         *     (`POST /api/opname/{id}/batalkan`), atau perbaiki lewat opname baru.
          */
         post: operations["batalkanTransaksi"];
         delete?: never;
@@ -669,10 +675,39 @@ export interface paths {
          *     stok saat ini (409 `STATUS_TIDAK_SESUAI`; simpan ulang hitungannya). Kekurangan menjadi satu
          *     `KOREKSI_KURANG`, kelebihan satu `KOREKSI_TAMBAH`, keduanya bernomor `nomorBa` dan membawa `opnameId`.
          *     Kelebihan ber-`asalItemId` dinilai dengan harga beli penyaluran itu (422 `KOREKSI_MELEBIHI` bila sisanya
-         *     kurang), tanpa itu dengan harga penerimaan terakhir. Semuanya berhasil atau tidak ada yang tercatat.
-         *     Opname SAH tidak bisa diubah (409 `STATUS_TIDAK_SESUAI`).
+         *     kurang), tanpa itu dengan harga penerimaan terakhir di unit itu. Semuanya berhasil atau tidak ada yang tercatat.
+         *     Hanya opname DRAF yang bisa disahkan; SAH dan BATAL tidak bisa diubah (409 `STATUS_TIDAK_SESUAI`).
          */
         post: operations["sahkanOpname"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/opname/{id}/batalkan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Membatalkan opname SAH beserta seluruh transaksi koreksinya
+         * @description Hanya untuk opname `SAH` (409 `STATUS_TIDAK_SESUAI`) yang semesternya belum ditutup di unit itu (409
+         *     `PERIODE_TERTUTUP`). Semua transaksi ber-`opnameId` itu menjadi `BATAL` dengan `alasan` yang sama,
+         *     sekaligus atau tidak sama sekali, dengan aturan pembatalan transaksi: 409 `STOK_KURANG`, 422
+         *     `KOREKSI_MELEBIHI` atau `HARGA_TIDAK_ADA` bila ada dokumen yang tidak bisa dihitung tanpanya, dan 409
+         *     `PERIODE_TERTUTUP` bila semester tertutup mana pun akan berubah.
+         *
+         *     Opname menjadi `BATAL`: tidak bisa diisi atau disahkan lagi, dan tidak memenuhi syarat tutup semester.
+         *     Opname baru untuk semester yang sama bisa dibuat. Tercatat di audit.
+         */
+        post: operations["batalkanOpname"];
         delete?: never;
         options?: never;
         head?: never;
@@ -965,6 +1000,8 @@ export interface components {
             satuanDasar: string;
             /** @description Konversi tambahan; satuan dasar (faktor 1) tidak didaftarkan di sini */
             satuan: components["schemas"]["Satuan"][];
+            /** @description Pemanggil boleh mengubah barang ini */
+            bolehUbah: boolean;
         };
         BarangInput: {
             kodeBarangId: components["schemas"]["Id"];
@@ -1026,8 +1063,11 @@ export interface components {
              *     berikutnya melanjutkan. Nilai parsial = sisa nilai alokasi x qty / sisa qty, HALF_UP.
              *     Melebihi sisa: 422 `KOREKSI_MELEBIHI`.
              *     Tanpa asalItemId dan tanpa hargaSatuan: nilai penerimaan terakhir x qty / qty penerimaan itu, HALF_UP.
-             *     Penerimaan terakhir = barang masuk terbaru sebelum transaksi ini (menurut tanggal, lalu urutan catat)
-             *     yang harganya diisi; koreksi tambah dan masuk yang nilainya diturunkan tidak dihitung.
+             *     Penerimaan terakhir dihitung per unit: lapisan berharga terbaru yang masuk ke unit transaksi ini
+             *     sebelumnya (menurut tanggal, lalu urutan catat), yaitu barang masuk yang harganya diisi atau lapisan
+             *     yang diterima lewat TRANSFER (nilai dan jumlah sebagaimana diterima; dari satu transfer diambil
+             *     lapisan termuda). Koreksi tambah dan masuk yang nilainya diturunkan tidak dihitung, dan penerimaan
+             *     di unit lain tidak berpengaruh.
              *     Pada mesin penilaian setiap KOREKSI_TAMBAH menjadi kejadian MASUK dengan `koreksi: true`,
              *     dengan atau tanpa hargaSatuan.
              *     Bila tidak ada: 422 `HARGA_TIDAK_ADA`.
@@ -1120,7 +1160,9 @@ export interface components {
             tanggal: string;
             nomorBa: string | null;
             /** @enum {string} */
-            status: "DRAF" | "SAH";
+            status: "DRAF" | "SAH" | "BATAL";
+            /** @description Hanya pada opname BATAL */
+            alasanBatal?: string;
             item: components["schemas"]["OpnameItem"][];
         };
         OpnameInput: {
@@ -2341,6 +2383,38 @@ export interface operations {
         };
         responses: {
             /** @description Status menjadi SAH */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Opname"];
+                };
+            };
+            400: components["responses"]["Galat400"];
+            401: components["responses"]["Galat401"];
+            403: components["responses"]["Galat403"];
+            404: components["responses"]["Galat404"];
+            409: components["responses"]["Galat409"];
+            422: components["responses"]["Galat422"];
+        };
+    };
+    batalkanOpname: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlasanInput"];
+            };
+        };
+        responses: {
+            /** @description Status menjadi BATAL */
             200: {
                 headers: {
                     [name: string]: unknown;

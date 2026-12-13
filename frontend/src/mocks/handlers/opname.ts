@@ -17,7 +17,7 @@ import {
 } from './akses.ts';
 import { catat } from './audit.ts';
 import { badan, galat, tidakSah } from './galat.ts';
-import { susunCatatan } from './transaksi.ts';
+import { susunCatatan, susunPembatalan } from './transaksi.ts';
 
 type Skema = components['schemas'];
 type Opname = Skema['Opname'];
@@ -25,8 +25,13 @@ type OpnameItem = Skema['OpnameItem'];
 
 const QTY_FISIK = /^\d{1,12}(\.\d{1,2})?$/;
 
-const sudahSah = () =>
-	galat(409, 'STATUS_TIDAK_SESUAI', 'Opname sudah disahkan dan tidak bisa diubah');
+/** Hanya draf yang boleh diisi dan disahkan. */
+const bukanDraf = ({ status }: Opname) =>
+	galat(
+		409,
+		'STATUS_TIDAK_SESUAI',
+		`Opname sudah ${status === 'SAH' ? 'disahkan' : 'dibatalkan'} dan tidak bisa diubah`
+	);
 
 /** Kelebihan fisik atas buku, seperseratus; 0 atau kurang berarti tidak berlebih. */
 const kelebihan = (i: Pick<OpnameItem, 'qtyBuku' | 'qtyFisik'>) =>
@@ -235,7 +240,7 @@ export const opname = [
 		const lama = db.data.opname.find((o) => o.id === params.id);
 		if (!lama) return tidakDitemukan();
 		if (!unitDiizinkan(akun, 'opname:kelola').has(lama.unitId)) return tidakBerhak();
-		if (lama.status === 'SAH') return sudahSah();
+		if (lama.status !== 'DRAF') return bukanDraf(lama);
 		const tertutup = periodeTertutup(lama.unitId, lama.tanggal);
 		if (tertutup) return galatTertutup([tertutup], akun);
 		if (!Array.isArray(isi)) return tidakSah({ item: 'Daftar barang tidak sah' })!;
@@ -280,7 +285,7 @@ export const opname = [
 		const lama = db.data.opname.find((o) => o.id === params.id);
 		if (!lama) return tidakDitemukan();
 		if (!unitDiizinkan(akun, 'opname:kelola').has(lama.unitId)) return tidakBerhak();
-		if (lama.status === 'SAH') return sudahSah();
+		if (lama.status !== 'DRAF') return bukanDraf(lama);
 
 		const salah = tidakSah({
 			nomorBa: cekWajib(nomorBa),
@@ -323,6 +328,40 @@ export const opname = [
 		for (const t of hasil.baru) catat('TRANSAKSI_DIBUAT', 'transaksi', t.id, null, { ...t });
 		Object.assign(lama, { status: 'SAH', nomorBa });
 		catat('OPNAME_DISAHKAN', 'opname', lama.id, sebelum, { ...lama });
+		db.simpan();
+		return HttpResponse.json(lama);
+	}),
+
+	http.post('*/api/opname/:id/batalkan', async ({ params, request }) => {
+		const akun = periksaHak('opname:kelola');
+		if (akun instanceof Response) return akun;
+		const mentah = (await badan<Skema['AlasanInput'] | null>(request))?.alasan;
+		const alasan = typeof mentah === 'string' ? mentah.trim() : '';
+		const lama = db.data.opname.find((o) => o.id === params.id);
+		if (!lama) return tidakDitemukan();
+		if (!unitDiizinkan(akun, 'opname:kelola').has(lama.unitId)) return tidakBerhak();
+		const salah = tidakSah({ alasan: cekWajib(alasan) });
+		if (salah) return salah;
+		if (lama.status !== 'SAH') {
+			return galat(409, 'STATUS_TIDAK_SESUAI', 'Hanya opname yang sudah disahkan yang bisa dibatalkan');
+		}
+		// Diperiksa walau opname tanpa selisih, yang tidak punya koreksi untuk diperiksa.
+		const tertutup = periodeTertutup(lama.unitId, lama.tanggal);
+		if (tertutup) return galatTertutup([tertutup], akun);
+
+		const koreksiAktif = db.data.transaksi.filter(
+			(t) => t.opnameId === lama.id && t.status === 'AKTIF'
+		);
+		const hasil = susunPembatalan(new Set(koreksiAktif.map((t) => t.id)), alasan, akun);
+		if (hasil instanceof Response) return hasil;
+
+		const sebelum = { ...lama };
+		db.data.transaksi = hasil.calon;
+		for (const [n, t] of hasil.batal.entries()) {
+			catat('TRANSAKSI_DIBATALKAN', 'transaksi', t.id, { ...koreksiAktif[n] }, { ...t });
+		}
+		Object.assign(lama, { status: 'BATAL', alasanBatal: alasan });
+		catat('OPNAME_DIBATALKAN', 'opname', lama.id, sebelum, { ...lama });
 		db.simpan();
 		return HttpResponse.json(lama);
 	})

@@ -85,6 +85,17 @@ test('unit publik hanya memuat id dan nama unit aktif', async () => {
 	expect(unit.map((u) => u.id)).not.toContain('u-kuasa-b');
 });
 
+test('unit di bawah induk nonaktif tidak ditawarkan dan tidak bisa dipilih saat daftar', async () => {
+	db.data.unit.find((u) => u.id === 'u-dinas-b')!.aktif = false;
+
+	const unit = await ambil(api.GET('/api/publik/unit'));
+
+	expect(unit.map((u) => u.id)).toEqual(['u-pemda', 'u-dinas-a', 'u-kuasa-a']);
+	await expect(
+		ambil(api.POST('/api/auth/register', { body: { ...pendaftar, unitId: 'u-kuasa-b' } }))
+	).rejects.toMatchObject({ status: 400, errors: { unitId: expect.any(String) } });
+});
+
 test('daftar membuat akun MENUNGGU tanpa peran', async () => {
 	await ambil(api.POST('/api/auth/register', { body: pendaftar }));
 

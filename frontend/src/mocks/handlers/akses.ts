@@ -83,6 +83,10 @@ export function unitDiizinkan(akun: AkunMock, hak: Hak, akanNonaktif?: string): 
 	);
 }
 
+/** `hak` dipegang lewat peran di unit puncak. */
+export const punyaDiPuncak = (akun: AkunMock, hak: Hak) =>
+	[...unitDiizinkan(akun, hak)].some(unitPuncak);
+
 export const hakEfektif = (akun: AkunMock) =>
 	SEMUA_HAK.filter((h) => unitDiizinkan(akun, h).size > 0);
 

@@ -98,21 +98,26 @@ function hitungUlang(daftar: Transaksi[], barangIds: Set<string>) {
 const jumlahDasar = (jumlah: number, item: Item) =>
 	`${tulisJumlah(dariSen(jumlah))} ${item.satuanDasar}`;
 
+/** Pengganti nomor dan tanggal dokumen yang tidak boleh dibaca pelaku. */
+const DOKUMEN_LAIN = 'dokumen di unit lain';
+
 /** Balasan saat mesin menolak dokumen baru; bisa karena barisnya sendiri atau dokumen lain. */
-function galatCatat(sebab: GalatPenilaian, calon: Transaksi[], baru: Transaksi) {
+function galatCatat(sebab: GalatPenilaian, calon: Transaksi[], baru: Transaksi, akun: AkunMock) {
 	const transaksi = calon.find((t) => t.item.some((i) => i.id === sebab.kejadianId))!;
 	const item = transaksi.item.find((i) => i.id === sebab.kejadianId)!;
 	const sendiri = transaksi === baru;
 	const baris = baru.item.findIndex((i) =>
 		sendiri ? i.id === item.id : i.barangId === item.barangId
 	);
-	const dokumen = `dokumen ${transaksi.nomorDokumen} (${transaksi.tanggal})`;
+	const boleh = sendiri || terlihat(akun)(transaksi);
+	const dokumen = boleh ? `dokumen ${transaksi.nomorDokumen} (${transaksi.tanggal})` : DOKUMEN_LAIN;
 
 	if (sebab instanceof StokKurang) {
 		const angka = `Tersedia ${jumlahDasar(sebab.tersedia, item)}, diminta ${jumlahDasar(sebab.diminta, item)}.`;
+		// Jumlah stok unit di luar cakupan juga tidak disebut.
 		const pesan = sendiri
 			? `Stok ${item.barangNama} tidak cukup. ${angka}`
-			: `Stok ${item.barangNama} akan minus pada ${dokumen}. ${angka}`;
+			: `Stok ${item.barangNama} akan minus pada ${dokumen}.${boleh ? ` ${angka}` : ''}`;
 		return galat(409, sebab.kode, pesan, { [`item[${baris}].qty`]: 'Melebihi stok yang tersedia' });
 	}
 	if (sebab.kode === 'KOREKSI_MELEBIHI') {
@@ -122,7 +127,7 @@ function galatCatat(sebab: GalatPenilaian, calon: Transaksi[], baru: Transaksi) 
 			[`item[${baris}].qty`]: pesan
 		});
 	}
-	const pesan = `Belum ada penerimaan ${item.barangNama} yang harganya bisa dipakai. Isi harga satuan.`;
+	const pesan = `Belum ada penerimaan ${item.barangNama} di unit ini yang harganya bisa dipakai. Isi harga satuan.`;
 	return galat(422, sebab.kode, sendiri ? pesan : `${pesan} Terdampak: ${dokumen}.`, {
 		[`item[${baris}].hargaSatuan`]: pesan
 	});
@@ -147,7 +152,8 @@ function dokumenTerdampak(daftar: Transaksi[], barangIds: Set<string>) {
 	return terdampak;
 }
 
-function galatBatal(terdampak: ReturnType<typeof dokumenTerdampak>) {
+function galatBatal(terdampak: ReturnType<typeof dokumenTerdampak>, akun: AkunMock) {
+	const boleh = terlihat(akun);
 	const alasan = {
 		STOK_KURANG: 'stok menjadi minus',
 		KOREKSI_MELEBIHI: 'koreksi tambah kehilangan penyaluran asalnya',
@@ -156,11 +162,11 @@ function galatBatal(terdampak: ReturnType<typeof dokumenTerdampak>) {
 	const rincian = new Set(
 		terdampak.map(
 			({ sebab, transaksi, item }) =>
-				`${transaksi.nomorDokumen} (${item.barangNama}: ${alasan[sebab.kode]})`
+				`${boleh(transaksi) ? transaksi.nomorDokumen : DOKUMEN_LAIN} (${item.barangNama}: ${alasan[sebab.kode]})`
 		)
 	);
 	const saran = terdampak.some((t) => t.transaksi.opnameId)
-		? 'Koreksi hasil stock opname tidak bisa dibatalkan, jadi dokumen ini tetap dibutuhkan.'
+		? 'Koreksi hasil stock opname hanya bisa dibatalkan dengan membatalkan opname-nya.'
 		: 'Batalkan dokumen itu lebih dulu.';
 	const pesan = `Tidak bisa dibatalkan karena dokumen berikut terdampak: ${[...rincian].join(', ')}. ${saran}`;
 	return terdampak.some((t) => t.sebab.kode === 'STOK_KURANG')
@@ -395,13 +401,37 @@ export function susunCatatan(
 		try {
 			hitungUlang(calon, new Set(dokumen.item.map((i) => i.barangId)));
 		} catch (sebab) {
-			if (sebab instanceof GalatPenilaian) return galatCatat(sebab, calon, dokumen);
+			if (sebab instanceof GalatPenilaian) return galatCatat(sebab, calon, dokumen, akun);
 			if (sebab instanceof RangeError) return tidakSah({ item: 'Nilai terlalu besar' })!;
 			throw sebab;
 		}
 	}
 	const berubah = periodeBerubah(lama, calon, barangIds);
 	return berubah.length ? galatTertutup(berubah, akun) : { calon, baru };
+}
+
+/**
+ * Membatalkan dokumen-dokumen sekaligus di atas salinan, tanpa menyimpannya: semuanya lolos, atau
+ * balasan penolakannya. Pemanggil yang menulis `calon` ke `db.data.transaksi`.
+ */
+export function susunPembatalan(
+	ids: Set<string>,
+	alasan: string,
+	akun: AkunMock
+): Response | { calon: Transaksi[]; batal: Transaksi[] } {
+	const lama = db.data.transaksi;
+	const tertutup = lama.filter((t) => ids.has(t.id)).flatMap(periodeDokumen);
+	if (tertutup.length) return galatTertutup(tertutup, akun);
+
+	const calon = structuredClone(lama);
+	const batal = calon.filter((t) => ids.has(t.id));
+	for (const t of batal) Object.assign(t, { status: 'BATAL', alasanBatal: alasan });
+	const barangIds = new Set(batal.flatMap((t) => t.item.map((i) => i.barangId)));
+	const terdampak = dokumenTerdampak(calon, barangIds);
+	if (terdampak.length) return galatBatal(terdampak, akun);
+	hitungUlang(calon, barangIds);
+	const berubah = periodeBerubah(lama, calon, barangIds);
+	return berubah.length ? galatTertutup(berubah, akun) : { calon, batal };
 }
 
 /** Transfer juga terlihat oleh unit tujuan: baginya itu penerimaan internal. */
@@ -480,21 +510,16 @@ export const transaksi = [
 			return galat(409, 'SUDAH_BATAL', 'Transaksi sudah dibatalkan');
 		}
 		if (lama.opnameId) {
-			const pesan = 'Koreksi hasil stock opname tidak bisa dibatalkan. Buat opname baru untuk memperbaikinya.';
+			const pesan =
+				'Koreksi hasil stock opname tidak bisa dibatalkan sendiri. Batalkan opname-nya, atau buat opname baru.';
 			return galat(422, 'KOREKSI_OPNAME', pesan);
 		}
-		const tertutup = periodeDokumen(lama);
-		if (tertutup.length) return galatTertutup(tertutup, akun);
-
-		const calon = structuredClone(db.data.transaksi);
-		const baru = calon.find((t) => t.id === lama.id)!;
-		Object.assign(baru, { status: 'BATAL', alasanBatal: alasan });
-		const barangIds = new Set(baru.item.map((i) => i.barangId));
-		const terdampak = dokumenTerdampak(calon, barangIds);
-		if (terdampak.length) return galatBatal(terdampak);
-		hitungUlang(calon, barangIds);
-		const berubah = periodeBerubah(db.data.transaksi, calon, barangIds);
-		if (berubah.length) return galatTertutup(berubah, akun);
+		const hasil = susunPembatalan(new Set([lama.id]), alasan, akun);
+		if (hasil instanceof Response) return hasil;
+		const {
+			calon,
+			batal: [baru]
+		} = hasil;
 
 		db.data.transaksi = calon;
 		catat('TRANSAKSI_DIBATALKAN', 'transaksi', baru.id, { ...lama }, { ...baru });

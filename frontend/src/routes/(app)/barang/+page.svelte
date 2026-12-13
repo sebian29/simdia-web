@@ -172,8 +172,14 @@
 	<p><button type="button" onclick={bukaTambah}>Tambah barang</button></p>
 {/if}
 
+{#if kelola && daftar.data?.some((b) => !b.bolehUbah)}
+	<p>Barang yang sudah bertransaksi hanya bisa diubah pengelola barang di unit puncak.</p>
+{/if}
+
 {#snippet ubah(b: Barang)}
-	<button type="button" aria-label="Ubah {b.nama}" onclick={() => bukaUbah(b)}>Ubah</button>
+	{#if b.bolehUbah}
+		<button type="button" aria-label="Ubah {b.nama}" onclick={() => bukaUbah(b)}>Ubah</button>
+	{/if}
 {/snippet}
 
 <Tabel

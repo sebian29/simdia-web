@@ -5,6 +5,8 @@ export type Semester = components['schemas']['Semester'];
 
 export const NAMA_SEMESTER: Record<Semester, string> = { 1: 'Semester I', 2: 'Semester II' };
 
+export const NAMA_STATUS_OPNAME = { DRAF: 'Draf', SAH: 'Disahkan', BATAL: 'Dibatalkan' };
+
 export function rentangSemester(tahun: number, semester: Semester) {
 	return semester === 1
 		? { dari: `${tahun}-01-01`, sampai: `${tahun}-06-30` }

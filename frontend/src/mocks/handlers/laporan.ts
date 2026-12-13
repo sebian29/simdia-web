@@ -5,14 +5,14 @@ import { JUDUL_LAPORAN, type JenisLaporan } from '#lib/laporan.ts';
 import { tanggalPanjang, tanggalSah } from '#lib/periode.ts';
 import { turunan } from '#lib/pohon.ts';
 import { hargaPerDasar, LABEL_JENIS } from '#lib/transaksi.ts';
-import { db } from '../db.ts';
+import { db, type DataMock } from '../db.ts';
 import { nilaiBarang, type Sisa } from '../penilaian.ts';
 import { idAsal, kejadianBarang, sisaLapisan, type Sumber } from '../stok.ts';
 import { periksaHak, tidakBerhak, tidakDitemukan, unitDiizinkan } from './akses.ts';
 import { galat, tidakSah } from './galat.ts';
 
 type Skema = components['schemas'];
-type Barang = Skema['Barang'];
+type Barang = DataMock['barang'][number];
 type Transaksi = Skema['Transaksi'];
 
 interface Permintaan {

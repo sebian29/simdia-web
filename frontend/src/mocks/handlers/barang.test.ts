@@ -220,7 +220,7 @@ describe('barang', () => {
 	});
 
 	test('satuan dasar tidak bisa diubah setelah ada transaksi', async () => {
-		sebagai('p-pengguna');
+		sebagai('p-admin');
 		db.data.transaksi.push({ item: [{ barangId: 'b-tinta' }] } as Skema['Transaksi']);
 
 		await expect(ubah('b-tinta', { satuanDasar: 'pcs' })).rejects.toMatchObject({
@@ -230,5 +230,35 @@ describe('barang', () => {
 		});
 		await expect(ubah('b-tinta', { nama: 'Tinta', satuanDasar: 'botol' })).resolves.toBeTruthy();
 		await expect(ubah('b-map', { satuanDasar: 'pcs' })).resolves.toBeTruthy();
+	});
+
+	test('barang yang sudah bertransaksi hanya diubah pengelola barang di unit puncak', async () => {
+		// Transaksi batal pun membuat barangnya sudah terpakai.
+		db.data.transaksi.push({ status: 'BATAL', item: [{ barangId: 'b-tinta' }] } as Skema['Transaksi']);
+		const bolehUbah = async () => {
+			const { data } = await ambil(api.GET('/api/barang', { params: { query: {} } }));
+			return Object.fromEntries(data.map((b) => [b.id, b.bolehUbah]));
+		};
+
+		sebagai('p-pengguna');
+		await expect(ubah('b-tinta', { nama: 'Tinta' })).rejects.toMatchObject({
+			status: 403,
+			kode: 'TIDAK_BERHAK',
+			message: expect.stringContaining('unit puncak')
+		});
+		expect(db.data.audit).toHaveLength(0);
+		await expect(bolehUbah()).resolves.toMatchObject({ 'b-tinta': false, 'b-map': true });
+		await expect(ubah('b-map', { nama: 'Map' })).resolves.toMatchObject({ bolehUbah: true });
+
+		sebagai('p-pimpinan');
+		await expect(bolehUbah()).resolves.toMatchObject({ 'b-tinta': false, 'b-map': false });
+
+		sebagai('p-admin');
+		await expect(bolehUbah()).resolves.toMatchObject({ 'b-tinta': true, 'b-map': true });
+		await expect(ubah('b-tinta', { nama: 'Tinta' })).resolves.toMatchObject({
+			nama: 'Tinta',
+			bolehUbah: true
+		});
+		expect(db.data.barang.find((b) => b.id === 'b-tinta')).not.toHaveProperty('bolehUbah');
 	});
 });
