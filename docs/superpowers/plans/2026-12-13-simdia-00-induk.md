@@ -72,20 +72,25 @@ Kejadian  { id, urutan, tanggal, unitId,
             jenis: 'MASUK' | 'KELUAR' | 'TRANSFER',
             qty,                       // satuan dasar
             nilai?,                    // MASUK: total nilai perolehan
+            koreksi?,                  // MASUK dari KOREKSI_TAMBAH, dengan atau tanpa harga
             asalKejadianId?,           // MASUK koreksi dari penyaluran tertentu
             unitTujuanId? }            // TRANSFER
 HasilNilai { alokasi: {kejadianId, lapisanId, qty, nilai}[],
              sisa:    {lapisanId, unitId, tanggalAsal, qty, nilai}[] }
-Galat      StokKurang { kejadianId, unitId, tersedia, diminta }
+Galat      StokKurang      { kejadianId, unitId, tersedia, diminta }  // STOK_KURANG
+           KoreksiMelebihi { kejadianId }                             // KOREKSI_MELEBIHI
+           HargaTidakAda   { kejadianId }                             // HARGA_TIDAK_ADA
 ```
 
 Aturan:
-1. Lapisan diambil menurut `(tanggalAsal, urutanAsal)` terlama. `id` lapisan = id kejadian masuk; lapisan hasil transfer = `"<idTransfer>/<idLapisanAsal>"` dan mewarisi `tanggalAsal`.
+1. Lapisan diambil terlama menurut `(tanggalAsal, urutanAsal, urutan kejadian pembentuk lapisan)`; bila masih seri (satu transfer memindahkan beberapa lapisan), urutan lapisan asal saat diambil dipertahankan. `id` lapisan = id kejadian masuk; lapisan hasil transfer = `"<idTransfer>/<idLapisanAsal>"` dan mewarisi `tanggalAsal` serta `urutanAsal`. `TRANSFER` tercatat di `alokasi` untuk unit asal.
 2. Nilai diambil = `sisaNilai * qtyAmbil / sisaQty`, HALF_UP ke sen. Jika lapisan habis, ambil seluruh `sisaNilai`.
-3. `MASUK` dengan `asalKejadianId`: memakai harga lapisan yang dialokasikan ke kejadian itu, mulai dari lapisan termuda. Tanpa `nilai` dan tanpa asal: harga satuan penerimaan terakhir barang itu.
-4. Pembagian biaya dokumen: sebanding nilai harga tiap baris, dibulatkan ke sen, sisa pembulatan ke baris terakhir. Pembagian manual harus berjumlah tepat sama dengan total.
+3. Harga `MASUK` tanpa pembelian.
+   - Dengan `asalKejadianId`: mengambil dari alokasi kejadian itu, lapisan termuda lebih dulu, hanya bagian yang belum dikembalikan; koreksi berikutnya melanjutkan. Nilai parsial = sisa nilai alokasi x qty / sisa qty alokasi, HALF_UP. Hasilnya satu lapisan baru bertanggal koreksi. Melebihi sisa: `KOREKSI_MELEBIHI`.
+   - Tanpa `nilai` dan tanpa asal: nilai penerimaan terakhir x qty / qty penerimaan itu, HALF_UP. Penerimaan terakhir = `MASUK` terbaru sebelum kejadian, menurut `(tanggal, urutan)`, yang punya `nilai` dan bukan `koreksi`. Bila tidak ada: `HARGA_TIDAK_ADA`.
+4. Pembagian biaya dokumen: sebanding nilai harga tiap baris; bila semua 0, dibagi rata. Tiap bagian dipotong ke sen ke arah nol (bukan HALF_UP), seluruh sisa ke baris terakhir yang nilainya bukan 0 (baris terakhir bila semua 0). Potongan tidak boleh membuat nilai baris negatif. Pembagian manual harus berjumlah tepat sama dengan total.
 
-`api/fixtures/penilaian.json` memuat kasus berikut:
+`api/fixtures/penilaian.json` memuat kasus berikut, ditambah kasus untuk tiap aturan di atas:
 
 | Nama | Masukan | Harapan |
 |---|---|---|

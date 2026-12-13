@@ -930,6 +930,8 @@ export interface components {
              *     Tanpa asalItemId dan tanpa hargaSatuan: nilai penerimaan terakhir x qty / qty penerimaan itu, HALF_UP.
              *     Penerimaan terakhir = barang masuk terbaru sebelum transaksi ini (menurut tanggal, lalu urutan catat)
              *     yang harganya diisi; koreksi tambah dan masuk yang nilainya diturunkan tidak dihitung.
+             *     Pada mesin penilaian setiap KOREKSI_TAMBAH menjadi kejadian MASUK dengan `koreksi: true`,
+             *     dengan atau tanpa hargaSatuan.
              *     Bila tidak ada: 422 `HARGA_TIDAK_ADA`.
              */
             asalItemId?: components["schemas"]["Id"];
@@ -939,7 +941,8 @@ export interface components {
             /**
              * @description Kosong untuk jenis keluar. Total biaya (biaya dikurangi potongan) dibagi ke baris sebanding
              *     nilai harganya; bila semua nilai harga 0, dibagi rata. Tiap bagian dipotong ke sen ke arah nol,
-             *     seluruh sisanya ke baris terakhir. Potongan tidak boleh membuat nilai baris mana pun negatif
+             *     seluruh sisanya ke baris terakhir yang nilai harganya bukan 0 (baris terakhir bila semua 0).
+             *     Potongan tidak boleh membuat nilai baris mana pun negatif
              *     (400 `VALIDASI`, `errors.biaya`).
              */
             biaya: components["schemas"]["Biaya"][];
