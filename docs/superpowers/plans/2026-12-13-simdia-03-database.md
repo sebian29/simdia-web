@@ -28,7 +28,8 @@ audit_log
 - Create: `backend/src/main/resources/db/migration/V7__constraint_indeks.sql`
 - Test: `backend/src/test/java/id/simdia/SkemaTest.java`
 
-- [ ] **Step 1:** Uji dengan SQL langsung; tiap penyisipan harus gagal: `qtyNolDitolak`, `nilaiNegatifDitolak`, `sisaLapisanNegatifDitolak`, `indukDiriSendiriDitolak`, `kodeBarangGandaDitolak`, `periodeGandaDitolak`, `hapusBarisBertransaksiDitolak`.
+- [ ] **Step 1:** Uji dengan SQL langsung; tiap penyisipan harus gagal: `qtyNolDitolak`, `nilaiNegatifDitolak`, `sisaLapisanNegatifDitolak`, `indukDiriSendiriDitolak`, `kodeBarangGandaDitolak`, `periodeGandaDitolak`, `hapusBarisBertransaksiDitolak`. Dan dua yang harus **berhasil**: `biayaDibagiNegatifDiterima` (potongan lebih besar dari biaya) dan `opnameDenganJumlahNolDiterima`.
+  Batas `CHECK`: `transaksi_item.qty > 0`, `nilai_harga >= 0`, `nilai >= 0`, tetapi `biaya_dibagi` boleh negatif; `opname_item.qty_buku >= 0` dan `qty_fisik >= 0` (nol sah, `NULL` selama belum dihitung); `opname.status` memuat `BATAL`.
 - [ ] **Step 2:** FAIL → tulis `CHECK`, `UNIQUE`, `FOREIGN KEY ... ON DELETE RESTRICT`. Indeks: `unit_kerja(parent_id)`, `kode_barang(parent_id)`, `kode_barang(kode)`, `transaksi(unit_id, tanggal)`, `transaksi_item(barang_id)`, `lapisan_stok(unit_id, barang_id)`, `audit_log(waktu)`, trigram pada `barang.nama` dan `kode_barang.nama`.
 - [ ] **Step 3:** PASS. Commit `feat(db): constraint dan indeks`
 

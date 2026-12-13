@@ -12,6 +12,8 @@
 
 Perintah dari `backend/`. Uji: `./mvnw test -Dtest=NamaTest`. Semua uji integrasi turunan `UjiIntegrasi` (PostgreSQL asli, `MockMvc`). Di akhir setiap tugas, hapus handler MSW modul itu dari `frontend/src/mocks/aktif.ts` (dipakai saat `PUBLIC_MOCK=parsial`), lalu jalankan spec Playwright modul itu terhadap backend.
 
+Kontrak (`api/openapi.yaml`) dan data tiruan (`frontend/src/mocks/`) adalah acuan perilaku. Kode `R..` di bawah merujuk keputusan fase 1 yang harus ikut dipenuhi backend.
+
 Catatan Spring Boot 4: periksa nama starter di start.spring.io (web menjadi `spring-boot-starter-webmvc`, Flyway dan Session punya starter sendiri), Jackson memakai paket `tools.jackson`, dan Testcontainers 2 mengganti nama artefak.
 
 ---
@@ -39,7 +41,8 @@ Catatan Spring Boot 4: periksa nama starter di start.spring.io (web menjadi `spr
 ```
 
 - [ ] **Step 3:** Jalankan → FAIL. Implementasi `PenanganGalat` (`@RestControllerAdvice`, `ProblemDetail`). Jalankan → PASS.
-- [ ] **Step 4:** Commit `feat(be): kerangka dan penanganan galat`
+- [ ] **Step 4:** `PUBLIC_MOCK=parsial` di frontend (sekarang hanya `1` yang dikenal): `hooks.client.ts` menyalakan worker dengan handler dari `mocks/aktif.ts`; `tiruan()` di `vite.config.ts` menyajikan dan menulis service worker untuk `1` maupun `parsial`, dan **menolak build produksi untuk keduanya**. Pakai perbandingan literal `import.meta.env.PUBLIC_MOCK` supaya chunk tiruan tidak ikut ditulis. Uji: `PUBLIC_MOCK=parsial npm run build` gagal; build tanpa `PUBLIC_MOCK` tidak memuat `mockServiceWorker.js` maupun data contoh.
+- [ ] **Step 5:** Commit `feat(be): kerangka dan penanganan galat`
 
 ### Task 2: Autentikasi
 
@@ -57,6 +60,10 @@ Catatan Spring Boot 4: periksa nama starter di start.spring.io (web menjadi `spr
   - `percobaanKeenamDalamLimaBelasMenitDitolak429`
   - `postTanpaCsrfDitolak403`
   - `daftarUnitPublikHanyaMemberiIdDanNama`
+  - `daftarUnitPublikHanyaUnitYangAktifSampaiPuncak` (`GET /api/publik/unit`; unit di bawah induk nonaktif juga ditolak saat daftar)
+  - `gantiPasswordDenganPasswordLamaDitolak400` (R20)
+  - `resetDenganPasswordYangSamaDitolakDanTokenTetapBerlaku` (R21)
+  - `wajibGantiPasswordMemblokirEndpointLain` (403 `WAJIB_GANTI_PASSWORD`)
   - `lupaPasswordSelalu202`
   - `tokenResetSekaliPakaiDanKedaluwarsa30Menit`
   - `resetMencabutSemuaSesi`
@@ -76,14 +83,21 @@ Catatan Spring Boot 4: periksa nama starter di start.spring.io (web menjadi `spr
 
 - [ ] **Step 1:** Uji:
   - `indukDariTurunanSendiriDitolak` (422 `SIKLUS`)
-  - `pembantuTidakMelihatUnitLain` (daftar tersaring; akses langsung 404)
+  - `pembantuTidakMelihatUnitLain` (daftar unit tersaring; menulis ke unit lain 403. Tidak ada `GET /api/unit/{id}`)
+  - `pemberiHanyaMemberiPeranYangHakAdministratifnyaIaMiliki` dan `adminPusatBolehMemberiPeranApaPun` (R25)
+  - `akunBerhakAdministratifLebihTinggiTidakBisaDikelola` (R25)
+  - `hakPusatHanyaBerlakuDiUnitPuncak` (`peran:kelola`, `audit:baca`, `kodefikasi:kelola`; R27)
+  - `peranDiUnitNonaktifAtauDiBawahnyaTidakMemberiHak` (R28)
+  - `menonaktifkanUnitYangMencabutHakSendiriDitolak` (422 `MENGUNCI_DIRI`)
+  - `duaAdminSalingMenonaktifkanBersamaanSatuDitolak` (dua thread, 422 `ADMIN_TERAKHIR`)
+  - `peranAdministratorTidakBisaKehilanganHakKelola` (422 `ADMIN_TERAKHIR`)
   - `penggunaSkpdMencakupSeluruhTurunan`
   - `hakTanpaPeranDitolak403`
   - `setujuiAkunHanyaOlehAdminYangCakupannyaMeliputiUnit`
   - `adminTerakhirTidakBisaDinonaktifkanAtauDicabut` (422 `ADMIN_TERAKHIR`)
   - `adminAwalDibuatSekaliDanWajibGantiPassword`
   - `nonaktifkanAkunMencabutSesinya`
-- [ ] **Step 2:** FAIL → implementasi. Seed enam peran sesuai matriks induk di migrasi. `AdminAwal` membaca `SIMDIA_ADMIN_EMAIL` dan `SIMDIA_ADMIN_PASSWORD`. Simpul bertransaksi hanya dinonaktifkan.
+- [ ] **Step 2:** FAIL → implementasi. Seed enam peran sesuai matriks induk di migrasi. `AdminAwal` membaca `SIMDIA_ADMIN_EMAIL` dan `SIMDIA_ADMIN_PASSWORD`. Simpul bertransaksi hanya dinonaktifkan. `Akses` adalah satu-satunya tempat hak efektif dihitung (aturan hak pusat dan unit nonaktif berlaku di sana). Pemeriksaan administrator terakhir mengunci baris peran `ADMINISTRATOR` (`SELECT ... FOR UPDATE`) sebelum menghitung, dalam transaksi yang sama dengan perubahannya.
 - [ ] **Step 3:** PASS. Commit `feat(be): unit kerja dan ACL`
 
 ### Task 4: Audit log
@@ -95,7 +109,7 @@ Catatan Spring Boot 4: periksa nama starter di start.spring.io (web menjadi `spr
 **Interfaces:**
 - Produces: `void Audit.catat(String aksi, String objek, Object objekId, Object sebelum, Object sesudah)` (ikut transaksi pemanggil; pelaku dan IP diambil dari konteks)
 
-- [ ] **Step 1:** Uji: `perubahanUnitTercatatSebelumDanSesudah`; `loginGagalTercatat`; `passwordDanTokenTidakPernahTersimpan`; `akunAplikasiTidakBisaUpdateAtauDeleteAudit` (harap `SQLException` hak akses); `tanpaHakAuditDitolak`.
+- [ ] **Step 1:** Uji: `perubahanUnitTercatatSebelumDanSesudah`; `loginGagalTercatat`; `passwordDanTokenTidakPernahTersimpan`; `akunAplikasiTidakBisaUpdateAtauDeleteAudit` (harap `SQLException` hak akses); `tanpaHakAuditDitolak`; `auditHanyaUntukCakupanPuncak`; `filterTanggalMemakaiAsiaJakarta`.
 - [ ] **Step 2:** FAIL → implementasi. `V3` mencabut `UPDATE, DELETE, TRUNCATE` dari `simdia_app`. Pasang `catat` pada auth, ACL, unit.
 - [ ] **Step 3:** PASS. Commit `feat(be): audit log`
 
@@ -108,7 +122,7 @@ Catatan Spring Boot 4: periksa nama starter di start.spring.io (web menjadi `spr
 **Interfaces:**
 - Produces: `BigDecimal BarangService.faktor(UUID barangId, String satuan)` (satuan dasar = 1; tak dikenal → 422 `SATUAN_TIDAK_DIKENAL`)
 
-- [ ] **Step 1:** Uji: `kodeGandaDitolak`; `levelAnakHarusIndukTambahSatu`; `barangHanyaDiBawahLevel7Persediaan`; `nuspBerurutPerKodeBarang`; `faktorNolAtauNegatifDitolak`; `satuanDasarTidakBisaDiubahSetelahAdaTransaksi` (lengkapi asersinya pada Task 7).
+- [ ] **Step 1:** Uji: `kodeGandaDitolak`; `levelAnakHarusIndukTambahSatu`; `barangHanyaDiBawahLevel7Persediaan`; `nuspBerurutPerKodeBarang`; `faktorNolAtauNegatifDitolak`; `satuanDasarTidakBisaDiubahSetelahAdaTransaksi`; `barangBertransaksiHanyaDiubahPemegangHakDiUnitPuncak` (403; transaksi batal juga dihitung; `Barang.bolehUbah` sesuai pemanggil; R38); `kodeBarangHanyaDikelolaDiUnitPuncak` (R27). Lengkapi asersi yang butuh transaksi pada Task 7.
 - [ ] **Step 2:** FAIL → implementasi. **Step 3:** PASS. Commit `feat(be): kodefikasi dan barang`
 
 ### Task 6: Mesin penilaian
@@ -120,7 +134,7 @@ Catatan Spring Boot 4: periksa nama starter di start.spring.io (web menjadi `spr
 **Interfaces:**
 - Produces: `static HasilNilai Penilai.nilai(List<Kejadian> kejadian)`; `static List<BigDecimal> PembagiBiaya.bagi(List<BigDecimal> nilaiBaris, BigDecimal biaya)`. Field record sama dengan tipe di berkas induk. Tanpa Spring, tanpa database.
 
-- [ ] **Step 1:** `@ParameterizedTest` membaca `../api/fixtures/penilaian.json` dan `biaya.json`; bandingkan dengan `isEqualByComparingTo`. Tambah `acak1000RangkaianSelaluSeimbang`: rangkaian acak dengan seed tetap, total masuk = total alokasi keluar + total sisa.
+- [ ] **Step 1:** `@ParameterizedTest` membaca `../api/fixtures/penilaian.json` dan `biaya.json`; bandingkan dengan `isEqualByComparingTo`. Tambah `acak1000RangkaianSelaluSeimbang`: rangkaian acak dengan seed tetap, total masuk = total alokasi keluar + total sisa. Fixture `harga-terakhir-*` dan `harga-tidak-ada-di-unit` menguji bahwa harga terakhir dihitung per unit, termasuk dari transfer masuk (R37).
 - [ ] **Step 2:** FAIL → implementasi sesuai aturan induk. **Step 3:** PASS. Commit `feat(be): mesin penilaian FIFO`
 
 ### Task 7: Transaksi
@@ -131,7 +145,7 @@ Catatan Spring Boot 4: periksa nama starter di start.spring.io (web menjadi `spr
 
 **Interfaces:**
 - Consumes: `Penilai.nilai`, `PembagiBiaya.bagi`, `Akses.wajib`, `Audit.catat`, `BarangService.faktor`
-- Produces: `Transaksi buat(TransaksiInput in, String kunciIdempoten)`; `void batalkan(UUID id, String alasan)`; `void hitungUlang(UUID barangId)`; `interface PenjagaPeriode { boolean tertutup(UUID unitId, LocalDate tanggal); }` dengan implementasi sementara `false`
+- Produces: `Transaksi buat(TransaksiInput in, String kunciIdempoten)`; `void batalkan(UUID id, String alasan)`; `void batalkanBanyak(List<UUID> ids, String alasan)` (semua atau tidak sama sekali, dipakai pembatalan opname); `void hitungUlang(UUID barangId)`; `interface PenjagaPeriode { List<PeriodeUnit> tertutup(); }` (`record PeriodeUnit(UUID unitId, int tahun, int semester)`) dengan implementasi sementara daftar kosong
 
 - [ ] **Step 1:** Uji:
   - `pembelianBoxDenganBiayaLaluKeluarPcs` (angka kasus `box-ke-pcs`)
@@ -143,7 +157,15 @@ Catatan Spring Boot 4: periksa nama starter di start.spring.io (web menjadi `spr
   - `biayaManualTidakSamaTotalDitolak`
   - `tulisKeUnitLainDitolak403`
   - `faktorTersimpanTidakBerubahSaatMasterDiubah`
-- [ ] **Step 2:** FAIL → implementasi. `buat` dan `batalkan`: satu transaksi database, kunci `pg_advisory_xact_lock(hashtextextended(barangId::text, 0))` untuk tiap barang dalam urutan id, muat semua kejadian aktif barang itu, `Penilai.nilai`, tulis ulang `lapisan_stok` dan `alokasi_keluar`. Bila alokasi transaksi di periode tertutup berubah → 409 `PERIODE_TERTUTUP`. `urutan` dari sequence. `kunci_idempoten` unik per pengguna. `TRANSFER` mewajibkan hak di unit asal; unit tujuan harus aktif.
+  - `kunciIdempotenSamaIsiBedaDitolak422` (simpan hash isi permintaan; tambahkan `kode`-nya ke kontrak)
+  - `pembagianManualHarusSetandaDanSamaDenganTotalBersih` (R29)
+  - `unitAsalNonaktifAtauTanggalMasaDepanDitolak` (hari ini menurut Asia/Jakarta; nomor dokumen ganda dibolehkan; R30)
+  - `batalYangMenghilangkanSumberKoreksiDitolak` (`KOREKSI_MELEBIHI`, `HARGA_TIDAK_ADA`; R31)
+  - `koreksiOpnameTidakBisaDibatalkanSendiri` (422 `KOREKSI_OPNAME`; R32)
+  - `hargaTerakhirDiambilDariUnitItuSaja` (R37)
+  - `pesanGalatTidakMenyebutDokumenDiLuarCakupan` (`STOK_KURANG`, `HARGA_TIDAK_ADA`, `KOREKSI_MELEBIHI`, pembatalan: "dokumen di unit lain", tanpa nomor, tanggal, atau jumlah)
+  - `sisaLapisanDiAwalDanAkhirSemesterTertutupTidakBolehBerubah` (tanggal mundur, pembatalan, dan transfer masuk)
+- [ ] **Step 2:** FAIL → implementasi. `buat` dan `batalkan`: satu transaksi database, kunci `pg_advisory_xact_lock(hashtextextended(barangId::text, 0))` untuk tiap barang dalam urutan id, muat semua kejadian aktif barang itu, `Penilai.nilai`, tulis ulang `lapisan_stok` dan `alokasi_keluar`. Kunci advisory periode (satu kunci global) diambil lebih dulu secara *shared* (`pg_advisory_xact_lock_shared`), baru kunci barang. Penjagaan periode bukan hanya tanggal dokumen: untuk tiap semester tertutup, bandingkan sebelum dan sesudah hitung ulang atas (a) sisa lapisan unit itu di awal semester, (b) di akhir semester, dan (c) nilai dan alokasi dokumen bertanggal di dalamnya, termasuk `TRANSFER` yang masuk ke unit itu. Berbeda → 409 `PERIODE_TERTUTUP`; `detail` hanya menyebut unit dalam cakupan pemanggil (R34). Acuan: bagian Periode di `openapi.yaml` dan `frontend/src/mocks/penjaga.ts`. `urutan` dari sequence. `kunci_idempoten` unik per pengguna. `TRANSFER` mewajibkan hak di unit asal; unit tujuan harus aktif.
 - [ ] **Step 3:** PASS. Commit `feat(be): transaksi persediaan`
 
 ### Task 8: Stock opname dan periode
@@ -153,10 +175,18 @@ Catatan Spring Boot 4: periksa nama starter di start.spring.io (web menjadi `spr
 - Test: `.../opname/OpnameTest.java`
 
 **Interfaces:**
-- Consumes: `TransaksiService.buat`, `PenjagaPeriode` (diimplementasi `PeriodeService`, menggantikan yang sementara)
+- Consumes: `TransaksiService.buat`, `TransaksiService.batalkanBanyak`, `PenjagaPeriode` (diimplementasi `PeriodeService`, menggantikan yang sementara)
 
-- [ ] **Step 1:** Uji: `sahkanMembuatKoreksiSesuaiSelisih`; `opnameSahTidakBisaDiubah`; `tutupTanpaOpnameSahDitolak`; `transaksiDiPeriodeTertutupDitolak`; `batalDiPeriodeTertutupDitolak`; `bukaPeriodeWajibAlasanDanTercatat`; `hanyaPengelolaBisaTutup`.
-- [ ] **Step 2:** FAIL → implementasi. Semester I = 1 Januari sampai 30 Juni, II = 1 Juli sampai 31 Desember. Pengesahan wajib `nomorBa`; koreksi bertanggal tanggal opname.
+- [ ] **Step 1:** Uji: `sahkanMembuatKoreksiSesuaiSelisih`; `opnameSahTidakBisaDiubah`; `tutupTanpaOpnameSahDitolak`; `transaksiDiPeriodeTertutupDitolak`; `batalDiPeriodeTertutupDitolak`; `bukaPeriodeWajibAlasanDanTercatat`; `hanyaPengelolaBisaTutup`; dan:
+  - `tutupSebelumSemesterBerakhirDitolak` (422 `SEMESTER_BELUM_BERAKHIR`, Asia/Jakarta; R33)
+  - `penutupanPerUnitDanPesanTidakMenyebutUnitLain` (R34)
+  - `kelebihanDenganAsalPenyaluranDinilaiHargaAslinya` (`asalItemId`; R35)
+  - `tutupDenganOpnameUsangDitolak` (422 `OPNAME_USANG`; semua barang berstok pada tanggal opname atau akhir semester tercantum dan buku = fisik; opname baru menggantikan yang usang atau draf; R36)
+  - `batalkanOpnameMembatalkanSemuaKoreksinyaSekaligus` dan `batalkanOpnameDitolakUtuhBilaStokMenjadiMinus` (R39)
+  - `batalkanOpnameHanyaYangSahDiSemesterTerbukaDenganAlasan` (hak `opname:kelola` di unit itu; tercatat di audit; R39)
+  - `opnameBatalTidakMemenuhiTutupDanBisaDiganti` (R39)
+  - `tutupBersamaanDenganTransaksiTanggalMundurTidakLolos` dan `sahkanBersamaanDenganTransaksiTanggalMundurTidakLolos` (dua thread)
+- [ ] **Step 2:** FAIL → implementasi. Semester I = 1 Januari sampai 30 Juni, II = 1 Juli sampai 31 Desember. Pengesahan wajib `nomorBa`; koreksi bertanggal tanggal opname. Status `DRAF|SAH|BATAL`; `POST /api/opname/{id}/batalkan {alasan}`. `tutup`, `buka`, `sahkan`, dan `batalkan` opname mengambil kunci advisory periode secara eksklusif (`pg_advisory_xact_lock`) sebelum membaca stok, sehingga tidak ada tulisan bertanggal mundur yang menyelip antara pemeriksaan dan commit.
 - [ ] **Step 3:** PASS. Commit `feat(be): stock opname dan periode`
 
 ### Task 9: Laporan dan ekspor
@@ -168,7 +198,7 @@ Catatan Spring Boot 4: periksa nama starter di start.spring.io (web menjadi `spr
 **Interfaces:**
 - Produces: `record TabelLaporan(String judul, Map<String,String> kepala, List<String> kolom, List<List<String>> baris, List<String> total, List<Pejabat> ttd)` yang dipakai JSON, PDF, dan Excel
 
-- [ ] **Step 1:** Uji: `persediaanSeimbangPerBarangDanTotal`; `saldoAwalSemesterDuaSamaDenganSaldoAkhirSemesterSatu`; `rekapSkpdMencakupTurunan`; `unitDiLuarCakupanDitolak`; `pdfDanExcelMemuatTotalYangSama` (baca kembali dengan OpenPDF dan POI); `eksporTercatatDiAudit`.
+- [ ] **Step 1:** Uji: `persediaanSeimbangPerBarangDanTotal`; `saldoAwalSemesterDuaSamaDenganSaldoAkhirSemesterSatu`; `rekapSkpdMencakupTurunan`; `unitDiLuarCakupanDitolak`; `pdfDanExcelMemuatTotalYangSama` (baca kembali dengan OpenPDF dan POI); `eksporTercatatDiAudit`; `beritaAcaraHanyaMemuatOpnameSah` (BATAL tidak ikut; R39).
 - [ ] **Step 2:** FAIL → implementasi. Untuk PDF baca `../ejs-pdf-engine/README.md`; pakai pustaka itu bila mendukung tabel bebas, A4 landscape, dan blok tanda tangan, jika tidak pakai OpenPDF langsung. Sel Excel angka bertipe numerik; teks berawalan `= + - @` diberi awalan `'`.
 - [ ] **Step 3:** PASS. Commit `feat(be): laporan dan ekspor`
 
