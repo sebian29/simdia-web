@@ -265,9 +265,9 @@ test('angka "0.500" ditolak sebagai ambigu, bukan dibaca 500', async ({ page }) 
 test('unit nonaktif tidak ditawarkan dan tanggal dibatasi sampai hari ini', async ({ page }) => {
 	await masuk(page);
 	await page.evaluate(() => {
-		const data = JSON.parse(localStorage.getItem('simdia.mock.v3')!);
+		const data = JSON.parse(localStorage.getItem('simdia.mock.v4')!);
 		data.unit.find((u: { id: string }) => u.id === 'u-kuasa-a').aktif = false;
-		localStorage.setItem('simdia.mock.v3', JSON.stringify(data));
+		localStorage.setItem('simdia.mock.v4', JSON.stringify(data));
 	});
 	await page.reload();
 	await bukaBaru(page, 'Pembelian');

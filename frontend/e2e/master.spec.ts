@@ -149,9 +149,9 @@ test('tambah barang tanpa cabang persediaan aktif menampilkan penjelasan', async
 	await masuk(page, 'pengguna@contoh.test', 'Barang');
 	await expect(page.getByRole('heading', { name: 'Barang persediaan' })).toBeVisible();
 	await page.evaluate(() => {
-		const data = JSON.parse(localStorage.getItem('simdia.mock.v3')!);
+		const data = JSON.parse(localStorage.getItem('simdia.mock.v4')!);
 		data.kodeBarang.find((k: { kode: string }) => k.kode === '1.1.7').aktif = false;
-		localStorage.setItem('simdia.mock.v3', JSON.stringify(data));
+		localStorage.setItem('simdia.mock.v4', JSON.stringify(data));
 	});
 	await page.reload();
 	await page.getByRole('button', { name: 'Tambah barang' }).click();
