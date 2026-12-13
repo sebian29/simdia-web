@@ -49,3 +49,16 @@ test('balasan 401 dari permintaan mana pun mengosongkan sesi', async () => {
 
 	expect(sesi.saya).toBeNull();
 });
+
+test('403 WAJIB_GANTI_PASSWORD di tengah sesi memuat ulang sesi', async () => {
+	db.data.sesiPenggunaId = 'p-pimpinan';
+	await sesi.muat();
+	db.data.pengguna.find((p) => p.id === 'p-pimpinan')!.wajibGantiPassword = true;
+
+	await expect(ambil(api.GET('/api/barang'))).rejects.toMatchObject({
+		status: 403,
+		kode: 'WAJIB_GANTI_PASSWORD'
+	});
+
+	expect(sesi.saya?.wajibGantiPassword).toBe(true);
+});

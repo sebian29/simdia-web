@@ -22,6 +22,8 @@ export function tujuanAman(lanjut: string | null): string {
 
 	// Diurai seperti peramban, yang menganggap `\` sebagai `/` dan membuang tab.
 	const asal = 'http://app.invalid';
+	// `//` dan `//[` tidak bisa diurai sama sekali.
+	if (!URL.canParse(lanjut, asal)) return '/';
 	const url = new URL(lanjut, asal);
 	// `/.//host` terurai menjadi jalur `//host`, yang berarti situs lain bila dipakai lagi.
 	if (url.origin !== asal || url.pathname.startsWith('//')) return '/';

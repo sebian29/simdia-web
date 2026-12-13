@@ -8,6 +8,7 @@ export default defineConfig({
 	fullyParallel: true,
 	use: {
 		baseURL: `http://localhost:${PORT}`,
+		trace: 'retain-on-failure',
 		// Di Windows memakai Edge bawaan, tanpa mengunduh browser.
 		channel: process.platform === 'win32' ? 'msedge' : undefined
 	},

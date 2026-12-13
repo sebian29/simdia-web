@@ -176,7 +176,9 @@ export const auth = [
 		const { passwordLama, passwordBaru } = await badan<Skema['GantiPasswordInput']>(request);
 		const salah = tidakSah({
 			passwordLama: passwordLama === akun.password ? null : 'Password lama salah',
-			passwordBaru: cekPassword(passwordBaru)
+			passwordBaru:
+				cekPassword(passwordBaru) ??
+				(passwordBaru === akun.password ? 'Harus berbeda dari password lama' : null)
 		});
 		if (salah) return salah;
 

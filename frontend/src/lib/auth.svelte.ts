@@ -23,10 +23,19 @@ class Sesi {
 
 export const sesi = new Sesi();
 
-// Sesi yang habis di tengah pemakaian: penjaga rute bereaksi terhadap saya = null.
+// Sesi yang habis atau dikunci di tengah pemakaian: penjaga rute bereaksi terhadap sesi.saya.
 api.use({
-	onResponse({ response, schemaPath }) {
+	async onResponse({ response, schemaPath }) {
 		if (response.status === 401 && schemaPath !== '/api/auth/login') sesi.saya = null;
+		if (response.status === 403) {
+			// Salinan, supaya badan aslinya tetap bisa dibaca pemanggil.
+			const problem = await response
+				.clone()
+				.json()
+				.catch(() => null);
+			// Kegagalan memuat ulang tidak boleh menggantikan galat permintaan aslinya.
+			if (problem?.kode === 'WAJIB_GANTI_PASSWORD') await sesi.muat().catch(() => {});
+		}
 	}
 });
 

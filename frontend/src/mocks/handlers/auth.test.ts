@@ -198,6 +198,18 @@ test('ganti password: password lama salah dan baru pendek dibalas 400', async ()
 	});
 });
 
+test('ganti password: password baru yang sama dengan yang lama ditolak', async () => {
+	akun('p-pimpinan').wajibGantiPassword = true;
+	await masuk('pimpinan@contoh.test');
+
+	await expect(ganti(SANDI, SANDI)).rejects.toMatchObject({
+		status: 400,
+		kode: 'VALIDASI',
+		errors: { passwordBaru: 'Harus berbeda dari password lama' }
+	});
+	expect(akun('p-pimpinan').wajibGantiPassword).toBe(true);
+});
+
 test('ganti password tanpa sesi dibalas 401', async () => {
 	await expect(ganti(SANDI, 'sandi-baru-sekali')).rejects.toMatchObject({ status: 401 });
 });

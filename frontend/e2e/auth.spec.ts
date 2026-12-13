@@ -176,6 +176,13 @@ test('wajib ganti password sebelum membuka aplikasi', async ({ page }) => {
 	);
 
 	await page.getByLabel('Password lama').fill(SANDI);
+	await page.getByLabel('Password baru').fill(SANDI);
+	await page.getByRole('button', { name: 'Simpan password' }).click();
+	await expect(page.getByLabel('Password baru')).toHaveAccessibleDescription(
+		/Harus berbeda dari password lama/
+	);
+
+	await page.getByLabel('Password baru').fill('sandi-baru-sekali');
 	await page.getByRole('button', { name: 'Simpan password' }).click();
 	await expect(page).toHaveURL(/\/\?asal=1$/);
 	await expect(beranda(page)).toBeVisible();

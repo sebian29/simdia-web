@@ -145,6 +145,7 @@ export interface paths {
         /**
          * Mengganti password sendiri; wajibGantiPassword menjadi false
          * @description Password lama yang salah dibalas 400 `VALIDASI` pada `errors.passwordLama`, bukan 401.
+         *     Password baru yang sama dengan password lama ditolak: 400 `VALIDASI` pada `errors.passwordBaru`.
          */
         post: operations["gantiPassword"];
         delete?: never;

@@ -33,7 +33,11 @@ test.each([
 	'/\\jahat.example',
 	'/\t/jahat.example',
 	'/.//jahat.example',
-	'javascript:alert(1)'
+	'javascript:alert(1)',
+	// Tanpa host: tidak bisa diurai sebagai URL.
+	'//',
+	'/\\',
+	'//['
 ])('lanjut %j dibuang', (lanjut) => {
 	expect(tujuanAman(lanjut)).toBe('/');
 });
