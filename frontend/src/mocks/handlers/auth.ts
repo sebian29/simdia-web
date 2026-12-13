@@ -161,6 +161,11 @@ export const auth = [
 			return galat(422, 'TOKEN_TIDAK_SAH', 'Tautan reset salah, sudah dipakai, atau kedaluwarsa');
 		}
 
+		const sama = tidakSah({
+			password: password === akun.password ? 'Harus berbeda dari password lama' : null
+		});
+		if (sama) return sama;
+
 		akun.password = password;
 		akun.wajibGantiPassword = false;
 		db.data.tokenReset = db.data.tokenReset.filter((t) => t.penggunaId !== akun.id);

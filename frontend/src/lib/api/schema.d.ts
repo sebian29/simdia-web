@@ -125,7 +125,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mengganti password dengan token; semua sesi lama dicabut */
+        /**
+         * Mengganti password dengan token; semua sesi lama dicabut
+         * @description Password baru yang sama dengan password akun saat ini ditolak: 400 `VALIDASI` pada
+         *     `errors.password`. Token tidak terpakai oleh percobaan yang ditolak.
+         */
         post: operations["resetPassword"];
         delete?: never;
         options?: never;

@@ -236,3 +236,16 @@ test('penolakan wajib ganti password tidak menyentuh berkas sumber bernama api',
 
 	await expect(getResponse(handlers, modul)).resolves.toBeUndefined();
 });
+
+test('reset dengan password yang sedang dipakai ditolak tanpa memakai token', async () => {
+	akun('p-pimpinan').wajibGantiPassword = true;
+	const token = await mintaToken();
+
+	await expect(reset(token, SANDI)).rejects.toMatchObject({
+		status: 400,
+		kode: 'VALIDASI',
+		errors: { password: 'Harus berbeda dari password lama' }
+	});
+	expect(akun('p-pimpinan').wajibGantiPassword).toBe(true);
+	await expect(reset(token)).resolves.toBeUndefined();
+});
