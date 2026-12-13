@@ -58,6 +58,8 @@ export default defineConfig({
 		})
 	],
 	test: {
+		// e2e/ milik Playwright.
+		include: ['src/**/*.test.ts'],
 		// Tanpa ini Node memperingatkan saat pencegat MSW menyentuh localStorage.
 		execArgv: ['--no-experimental-webstorage']
 	}

@@ -1,28 +1,55 @@
 <script lang="ts">
-	import { afterNavigate } from '$app/navigation';
+	import { onMount, untrack } from 'svelte';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { GalatApi } from '#lib/api/client.ts';
+	import { keluar, sesi } from '#lib/auth.svelte.ts';
 	import { menuUntuk } from '#lib/menu.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 
-	// Sementara: belum ada login. Task 3 menggantinya dengan hak dari sesi pengguna.
-	const HAK_SEMENTARA = [
-		'transaksi:baca',
-		'opname:baca',
-		'laporan:baca',
-		'barang:baca',
-		'kodefikasi:baca',
-		'unit:baca',
-		'pengguna:baca',
-		'peran:kelola',
-		'audit:baca',
-		'periode:kelola'
-	];
-	const menu = menuUntuk(HAK_SEMENTARA);
+	// Isi aplikasi baru dirender setelah sesi diketahui dan boleh dipakai.
+	let boleh = $derived(sesi.saya !== null && !sesi.saya.wajibGantiPassword);
+	let menu = $derived(menuUntuk(sesi.saya?.hak ?? []));
+	let diperiksa = $state(false);
+	let galat = $state('');
+
+	async function periksaSesi() {
+		galat = '';
+		try {
+			if (!sesi.saya) await sesi.muat();
+			diperiksa = true;
+		} catch (sebab) {
+			if (!(sebab instanceof GalatApi)) throw sebab;
+			galat = sebab.message;
+		}
+	}
+
+	onMount(periksaSesi);
+
+	// Juga berjalan bila sesi habis di tengah pemakaian.
+	$effect(() => {
+		if (!diperiksa || boleh) return;
+		const halaman = sesi.saya ? '/ganti-password' : '/masuk';
+		untrack(() => {
+			const lanjut = encodeURIComponent(page.url.pathname + page.url.search);
+			goto(`${halaman}?lanjut=${lanjut}`, { replace: true });
+		});
+	});
+
+	async function keluarAkun() {
+		galat = '';
+		try {
+			await keluar();
+		} catch (sebab) {
+			if (!(sebab instanceof GalatApi)) throw sebab;
+			galat = sebab.message;
+		}
+	}
 
 	let terbuka = $state(false);
-	let tombol: HTMLButtonElement;
+	let tombol = $state<HTMLButtonElement>();
 
 	afterNavigate(() => {
 		terbuka = false;
@@ -31,7 +58,7 @@
 	function tutupDenganEscape(event: KeyboardEvent) {
 		if (event.key !== 'Escape' || !terbuka) return;
 		terbuka = false;
-		tombol.focus();
+		tombol?.focus();
 	}
 
 	function sedangDibuka(href: string) {
@@ -41,38 +68,55 @@
 
 <svelte:window onkeydown={tutupDenganEscape} />
 
-<a class="lewati" href="#isi">Lewati ke isi</a>
+{#if boleh}
+	<a class="lewati" href="#isi">Lewati ke isi</a>
 
-<div class="kerangka">
-	<header>
-		<a class="nama" href="/">SIMDIA</a>
-		<button
-			bind:this={tombol}
-			type="button"
-			aria-expanded={terbuka}
-			aria-controls="navigasi"
-			onclick={() => (terbuka = !terbuka)}
-		>
-			Menu
-		</button>
-	</header>
+	<div class="kerangka">
+		<header>
+			<a class="nama" href="/">SIMDIA</a>
+			<button
+				bind:this={tombol}
+				type="button"
+				aria-expanded={terbuka}
+				aria-controls="navigasi"
+				onclick={() => (terbuka = !terbuka)}
+			>
+				Menu
+			</button>
+		</header>
 
-	<nav id="navigasi" aria-label="Menu utama" class:terbuka>
-		<ul>
-			{#each menu as item (item.href)}
-				<li>
-					<a href={item.href} aria-current={sedangDibuka(item.href) ? 'page' : undefined}>
-						{item.label}
-					</a>
-				</li>
-			{/each}
-		</ul>
-	</nav>
+		<nav id="navigasi" aria-label="Menu utama" class:terbuka>
+			<ul>
+				{#each menu as item (item.href)}
+					<li>
+						<a href={item.href} aria-current={sedangDibuka(item.href) ? 'page' : undefined}>
+							{item.label}
+						</a>
+					</li>
+				{/each}
+			</ul>
+			<div class="akun">
+				<p>{sesi.saya?.nama}</p>
+				<a href="/ganti-password">Ganti password</a>
+				<button type="button" onclick={keluarAkun}>Keluar</button>
+			</div>
+		</nav>
 
-	<main id="isi" tabindex="-1">
-		{@render children()}
+		<main id="isi" tabindex="-1">
+			{#if galat}<p role="alert">{galat}</p>{/if}
+			{@render children()}
+		</main>
+	</div>
+{:else if galat}
+	<main class="tunggu">
+		<p role="alert">{galat}</p>
+		<button type="button" onclick={periksaSesi}>Coba lagi</button>
 	</main>
-</div>
+{:else}
+	<main class="tunggu">
+		<p role="status">Memeriksa sesi...</p>
+	</main>
+{/if}
 
 <style>
 	.lewati {
@@ -116,7 +160,6 @@
 	}
 
 	button {
-		display: none;
 		min-height: 2.75rem;
 		padding: 0 1rem;
 		font: inherit;
@@ -125,6 +168,30 @@
 		border: 1px solid #595959;
 		border-radius: 4px;
 		cursor: pointer;
+	}
+
+	header button {
+		display: none;
+	}
+
+	.akun {
+		margin-top: 1rem;
+		border-top: 1px solid #c4c4c4;
+		padding-bottom: 1rem;
+	}
+
+	.akun p {
+		margin: 0.75rem 1rem 0;
+		overflow-wrap: anywhere;
+		font-size: 0.875rem;
+	}
+
+	.akun button {
+		margin: 0.5rem 1rem 0;
+	}
+
+	.tunggu {
+		padding: 1.5rem;
 	}
 
 	nav {
@@ -177,7 +244,7 @@
 			border-bottom: 1px solid #c4c4c4;
 		}
 
-		button {
+		header button {
 			display: block;
 		}
 

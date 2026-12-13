@@ -16,9 +16,10 @@ export interface DataMock {
 	periode: Skema['Periode'][];
 	audit: Skema['Audit'][];
 	sesiPenggunaId: string | null;
+	tokenReset: { token: string; penggunaId: string; berlakuSampai: number }[];
 }
 
-const KUNCI = 'simdia.mock.v2';
+const KUNCI = 'simdia.mock.v3';
 
 const nip = (n: number) => String(n).padStart(18, '0');
 
@@ -222,7 +223,8 @@ function contoh(): DataMock {
 		opname: [],
 		periode: [],
 		audit: [],
-		sesiPenggunaId: null
+		sesiPenggunaId: null,
+		tokenReset: []
 	};
 }
 
