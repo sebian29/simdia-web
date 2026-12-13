@@ -1,0 +1,46 @@
+# Keputusan dan temuan tertunda fase 1
+
+- Ruling: R1 T1 tidak menjalankan git init lagi; repo dan cabang sudah ada — controller membuatnya untuk ledger — biaya jika salah: nihil
+- Ruling: R2 skema yang tak dirinci ditetapkan controller di dispatch T2 (TabelLaporan mengikuti rencana backend T9) — backend akan memakai kontrak ini — biaya: ubah kontrak di fase 2
+- Ruling: R3 format fixtures ditetapkan di dispatch T2 — dipakai TS dan Java — biaya: tulis ulang dua berkas JSON
+- Ruling: R4 data contoh ditambah barang berdasar pcs dengan box=12 — E2E T6 memerlukannya — biaya: nihil
+- Ruling: R5 pembatalan ditolak hanya bila stok menjadi minus atau periode tertutup (spec bagian 9) — spec mengikat — biaya: aturan batal diperketat kemudian
+- Minor (deferred T1): scaffold leftovers (README, favicon Svelte, lib/index.ts); +error.svelte tanpa navigasi
+- Ruling: R6 tambah POST /api/auth/ganti-password dan Saya.wajibGantiPassword — backend T3 membutuhkannya — biaya: hapus satu endpoint
+- Ruling: R7 TransaksiItem dapat barangNama+satuanDasar, Transaksi dapat alasanBatal, tambah GET /api/barang/{id} — layar T6 butuh — biaya: kecil
+- Ruling: R8 bila semua nilai baris 0 (mis. hibah berongkos kirim), biaya dibagi rata per baris, sisa ke baris terakhir — aturan proporsional tak terdefinisi — biaya: ubah satu aturan dan fixture
+- Ruling: R9 urutan lapisan: (tanggalAsal, urutanAsal, urutan kejadian pembentuk lapisan) — dua transfer dari satu lapisan jadi pasti di TS dan Java — biaya: fixture dihitung ulang
+- Ruling: R10 koreksi tambah berasal: mengambil dari alokasi termuda yang belum dikembalikan; koreksi kedua melanjutkan; melebihi sisa -> galat KOREKSI_MELEBIHI; nilai parsial = sisaNilaiAlokasi*qty/sisaQtyAlokasi HALF_UP — tak terdefinisi di rencana — biaya: ubah aturan dan fixture
+- Ruling: R11 lapisan dari satu transfer mempertahankan urutan konsumsi sumber — determinisme — biaya: fixture
+- Ruling: R12 "penerimaan terakhir" = MASUK bernilai eksplisit terakhir sebelum kejadian; tidak ada -> HARGA_TIDAK_ADA — tak terdefinisi — biaya: kecil
+- Ruling: R13 bagian biaya dipotong ke bawah, sisa ke baris terakhir (mengganti "dibulatkan ke sen" di induk) — mencegah baris negatif — biaya: beda sen dari HALF_UP
+- Ruling: R14 nama field barangNama di semua skema — konsisten
+- Ruling: R15 wajibGantiPassword memblokir endpoint lain dengan 403 WAJIB_GANTI_PASSWORD — biaya: longgarkan nanti
+- Ruling: R16 Kejadian.koreksi menandai koreksi tambah; R17 sisa biaya ke baris bernilai terakhir; R18 rencana induk diperbarui
+- Task 2: minor (deferred): potongan beberapa sen atas baris sangat kecil masih bisa ditolak (tepi ekstrem)
+- Task 2: minor (deferred): PUBLIC_MOCK=parsial belum didukung (tiruan() dan hooks.client.ts hanya '1'), dikerjakan di fase 2 T1
+- Ruling: R19 koreksi tambah dengan asalItemId mengabaikan hargaSatuan (spec: pakai harga beli asal) — biaya: ubah satu aturan
+- Ruling: R20 password baru wajib berbeda dari yang lama (400 VALIDASI), berlaku juga di backend — ganti paksa tak bermakna tanpa ini — biaya: nihil
+- Ruling: R21 reset password juga menolak password yang sama; token tidak terpakai
+- Ruling: R22 pemberi peran hanya boleh memberi/mencabut peran yang haknya subset dari haknya sendiri pada unit dalam cakupannya; peran:kelola hanya efektif pada unit akar; mengelola pengguna berhak lebih tinggi ditolak — mencegah eskalasi hak — biaya: admin SKPD lebih terbatas
+- Ruling: R23 audit log hanya untuk audit:baca bercakupan akar; filter tanggal memakai Asia/Jakarta (dapat dikonfigurasi) — Audit tak punya unit
+- Ruling: R24 "admin terakhir" = ADMINISTRATOR aktif pada unit akar; peran ADMINISTRATOR tidak bisa diganti nama atau kehilangan pengguna:kelola/peran:kelola
+- Ruling: R25 (mengganti R22 harfiah) admin akar boleh beri peran apa pun; selainnya hanya bila semua hak administratif peran dimiliki pemberi di unit itu (pengguna:*, peran:kelola, unit:kelola, kodefikasi:kelola, audit:baca, periode:kelola) — R22 harfiah membuat Administrator tak bisa mengangkat pengurus — biaya: admin SKPD bisa mengangkat peran operasional yang ia sendiri tak punya
+- Task 4: minor (deferred): UI menawarkan aksi yang akan 403; Escape saat kirim membuang galat; Coba lagi memuat halaman lama; pemeriksaan admin terakhir butuh row lock di backend
+- Ruling: R26 admin SKPD boleh menonaktifkan admin setingkat (hak efektif sama) — konsisten dengan hak efektif — biaya: ketatkan bila pemda menghendaki
+- Ruling: R27 kodefikasi:kelola hanya efektif pada unit akar (kode berlaku se-pemda) — sama seperti peran:kelola — biaya: admin SKPD tak bisa ubah kode
+- Ruling: R28 peran pada unit nonaktif (atau di bawah unit nonaktif) tidak memberi hak apa pun — unit dimatikan harus memutus akses — biaya: perlu pindah peran sebelum menonaktifkan
+- Ruling: R29 pembagian biaya manual: jumlahnya sama dengan total biaya neto dan tiap bagian bertanda sama dengan neto (neto 0 -> semua 0) — nilai tak boleh bergeser antarbarang — biaya: longgarkan
+- Ruling: R30 transaksi pada unit asal nonaktif dan bertanggal masa depan (Asia/Jakarta) ditolak; nomor dokumen ganda dibolehkan (spec diam) — tanyakan ke pengguna di akhir
+- Ruling: R31 pembatalan yang membuat koreksi kehilangan sumber/harga juga ditolak — mesin tak bisa menghitungnya
+- Task 6: minor (deferred): potongan besar atas baris sangat kecil bisa ditolak; replay idempoten mengembalikan keadaan terkini & tak cek isi; pesan batal hanya nomor dokumen; batal luar cakupan 403 bukan 404; tombol batal tampil bagi yang tak berhak; unit asal nonaktif; tanpa uji nomor ganda
+- Ruling: R32 transaksi koreksi dari opname yang sah tidak bisa dibatalkan — berita acara harus tetap cocok dengan buku — biaya: perlu opname/koreksi baru untuk salah hitung
+- Ruling: R33 semester hanya bisa ditutup setelah berakhir (Asia/Jakarta) — spec: tutup setelah opname semester — biaya: longgarkan bila pemda ingin tutup dini
+- Ruling: R34 penutupan tetap per unit (spec); rekap induk bisa berubah selama anak belum ditutup — tanyakan di akhir; pesan PERIODE_TERTUTUP tak menyebut unit di luar cakupan
+- Ruling: R35 baris lebih pada opname boleh memilih penyaluran asal (harga asli) — spec bagian 9
+- Ruling: R36 tutup semester mensyaratkan opname sah yang masih benar (semua barang berstok pada tanggal opname/akhir semester terdaftar, buku = fisik); opname baru boleh menggantikan yang usang atau draf — syarat lama bisa dipenuhi opname kosong — biaya: barang masuk setelah opname memaksa opname ulang
+- Task 7: minor (deferred): pilihan asal opname bisa macet bila penyaluran asalnya dibatalkan; dokumen pendukung koreksi opname praktis tak bisa dibatalkan; koreksi balik salah hitung dinilai harga terakhir; pesan STOK_KURANG bisa menyebut nomor dokumen di luar cakupan
+- Ruling: R37 "harga terakhir" dihitung per unit: harga satuan lapisan berharga terakhir yang masuk ke unit itu (pembelian/terima transfer), koreksi tidak dihitung — semula lintas unit, SKPD lain bisa mengubah nilai — biaya: ubah mesin dan fixture
+- Ruling: R38 barang yang sudah punya transaksi hanya bisa diubah pemegang barang:kelola pada unit akar — master dipakai semua SKPD dan laporan — biaya: pengurus minta admin untuk koreksi nama
+- Ruling: R39 opname sah dapat dibatalkan utuh (beserta koreksinya) selama periodenya terbuka, dengan alasan — opname salah hitung jalan buntu — biaya: hapus satu endpoint
+- Ruling: kolom laporan tidak diubah di cabang ini; lampiran dibaca (lampiran-report.md), pilihan formulir diserahkan ke pengguna
