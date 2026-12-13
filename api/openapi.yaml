@@ -49,6 +49,17 @@ info:
     Yang dihitung adalah akun AKTIF berperan `ADMINISTRATOR` di unit puncak. Peran `ADMINISTRATOR` tidak boleh
     berganti kode atau kehilangan `pengguna:kelola` dan `peran:kelola` (422 `ADMIN_TERAKHIR`).
 
+    ## Data master
+    - Unit puncak tidak bisa dipindah atau dinonaktifkan (409 `STATUS_TIDAK_SESUAI`), dan tidak ada unit puncak
+      kedua (400). Memindahkan unit mensyaratkan cakupan `unit:kelola` atas induk lama dan induk baru.
+    - Unit dan kode barang tidak dihapus, hanya dinonaktifkan. Simpul baru tidak boleh berada di bawah induk
+      nonaktif. `kodeLokasi` unit dan kode barang unik (409 `KODE_GANDA`).
+    - Kode barang harus kode induk ditambah satu segmen angka, paling dalam tingkat 7. Kode yang sudah punya
+      turunan atau barang tidak bisa diganti (409 `STATUS_TIDAK_SESUAI`).
+    - Barang hanya di bawah simpul tingkat 7 berawalan `1.1.7.` yang cabangnya aktif. `nusp` berurut per kode.
+      Faktor konversi lebih dari nol; nama satuan unik dan berbeda dari satuan dasar. `satuanDasar` tidak bisa
+      diubah setelah barang bertransaksi (422 `SATUAN_DASAR_TERPAKAI`).
+
     ## Daftar berhalaman
     Parameter `halaman` (mulai 1), `ukuran`, dan `cari`; balasan `{data, total}` dengan `total` = jumlah
     seluruh baris yang cocok.

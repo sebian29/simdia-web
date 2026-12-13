@@ -29,3 +29,22 @@ export function tujuanAman(lanjut: string | null): string {
 	if (url.origin !== asal || url.pathname.startsWith('//')) return '/';
 	return url.pathname + url.search + url.hash;
 }
+
+/** Faktor konversi NUMERIC(14,2) bertitik desimal dan lebih dari nol. */
+export function cekFaktor(faktor: string): string | null {
+	return /^\d{1,12}(\.\d{1,2})?$/.test(faktor) && /[1-9]/.test(faktor)
+		? null
+		: 'Angka lebih dari nol, paling banyak dua angka di belakang koma';
+}
+
+/** Faktor dari API ("2.50") untuk ditampilkan dan diisikan ("2,5"). */
+export function tulisFaktor(faktor: string): string {
+	const [bulat, pecahan = ''] = faktor.split('.');
+	const sisa = pecahan.replace(/0+$/, '');
+	return `${bulat}${sisa && `,${sisa}`}`;
+}
+
+export const tulisKonversi = (
+	{ satuan, faktor }: { satuan: string; faktor: string },
+	satuanDasar: string
+): string => `1 ${satuan} = ${tulisFaktor(faktor)} ${satuanDasar}`;

@@ -64,3 +64,49 @@ button:where(:disabled, [aria-disabled='true']) {
 [role='status']:empty {
 	margin: 0;
 }
+
+/* Kotak centang dengan labelnya. */
+.centang {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-height: 2.75rem;
+	cursor: pointer;
+}
+
+/* Pohon di kiri, rincian simpul terpilih di kanan; menumpuk di layar sempit. */
+.belah {
+	display: grid;
+	grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+	align-items: start;
+	gap: 1.5rem;
+}
+
+.rincian {
+	overflow-wrap: anywhere;
+}
+
+.rincian h2 {
+	margin-top: 0;
+	font-size: 1.25rem;
+}
+
+.rincian dt {
+	font-weight: 600;
+}
+
+.rincian dd {
+	margin: 0 0 0.5rem;
+}
+
+.rincian .tindakan {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+
+@media (max-width: 64rem) {
+	.belah {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
