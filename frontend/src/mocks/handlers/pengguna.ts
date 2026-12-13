@@ -3,7 +3,10 @@ import type { components } from '#lib/api/schema.d.ts';
 import { cekWajib } from '#lib/validasi.ts';
 import { db, type AkunMock } from '../db.ts';
 import {
+	bolehGantiPeran,
+	bolehKelola,
 	halamanDari,
+	SEMUA_HAK,
 	periksaHak,
 	tidakBerhak,
 	tidakDitemukan,
@@ -15,34 +18,13 @@ import { badan, galat, tidakSah } from './galat.ts';
 type Skema = components['schemas'];
 type PeranUnit = Skema['PeranUnit'];
 
-const SEMUA_HAK: Skema['Hak'][] = [
-	'pengguna:baca',
-	'pengguna:kelola',
-	'peran:kelola',
-	'unit:baca',
-	'unit:kelola',
-	'kodefikasi:baca',
-	'kodefikasi:kelola',
-	'barang:baca',
-	'barang:kelola',
-	'transaksi:baca',
-	'transaksi:buat',
-	'transaksi:batalkan',
-	'opname:baca',
-	'opname:kelola',
-	'periode:kelola',
-	'laporan:baca',
-	'laporan:ekspor',
-	'audit:baca'
-];
-
 /** Hak yang tidak boleh dicabut dari ADMINISTRATOR, supaya pemda tidak terkunci. */
 const HAK_POKOK_ADMIN: Skema['Hak'][] = ['pengguna:kelola', 'peran:kelola'];
 
-/** Bentuk yang boleh keluar dari server: tanpa password. */
+/** Isian yang boleh keluar dari server didaftar satu per satu. */
 function publik(akun: AkunMock): Skema['Pengguna'] {
-	const { password: _, wajibGantiPassword: __, ...sisa } = akun;
-	return sisa;
+	const { id, nama, nip, email, unitId, unitNama, status, peran } = akun;
+	return { id, nama, nip, email, unitId, unitNama, status, peran };
 }
 
 const ringkas = (akun: AkunMock) => ({
@@ -74,7 +56,7 @@ const statusSalah = (pesan: string) => galat(409, 'STATUS_TIDAK_SESUAI', pesan);
 
 /**
  * Akun sasaran tindakan `pengguna:kelola`. Unit kerja dan seluruh peran yang sudah ada harus
- * berada dalam cakupan pelaku.
+ * berada dalam cakupan pelaku, dan sasaran tidak punya hak administratif melebihi pelaku.
  */
 function sasaran(id: unknown) {
 	const pelaku = periksaHak('pengguna:kelola');
@@ -83,7 +65,8 @@ function sasaran(id: unknown) {
 	if (!akun) return tidakDitemukan();
 	const cakupan = unitDiizinkan(pelaku, 'pengguna:kelola');
 	if (![akun, ...akun.peran].every((r) => cakupan.has(r.unitId))) return tidakBerhak();
-	return { akun, cakupan };
+	if (!bolehKelola(pelaku, akun)) return tidakBerhak();
+	return { pelaku, akun, cakupan };
 }
 
 /** Peran pada unit dengan nama unitnya; isian yang tidak dikenal dicatat di `salah`. */
@@ -98,13 +81,15 @@ function peranUnit(
 	return { kode, unitId, unitNama: unit?.nama ?? '' };
 }
 
-function periksaPeran({ kode, nama, hak }: Skema['PeranInput']) {
+function periksaPeran({ kode, nama, hak }: Partial<Skema['PeranInput']>) {
 	return tidakSah({
-		kode: /^[A-Z][A-Z0-9_]*$/.test(kode)
-			? null
-			: 'Huruf besar, angka, dan garis bawah, diawali huruf',
-		nama: cekWajib(nama),
-		hak: hak.every((h) => SEMUA_HAK.includes(h)) ? null : 'Hak tidak dikenal'
+		kode:
+			typeof kode === 'string' && /^[A-Z][A-Z0-9_]*$/.test(kode)
+				? null
+				: 'Huruf besar, angka, dan garis bawah, diawali huruf',
+		nama: cekWajib(typeof nama === 'string' ? nama : ''),
+		hak:
+			Array.isArray(hak) && hak.every((h) => SEMUA_HAK.includes(h)) ? null : 'Hak tidak dikenal'
 	});
 }
 
@@ -132,15 +117,17 @@ export const pengguna = [
 	http.post('*/api/pengguna/:id/setujui', async ({ params, request }) => {
 		const hasil = sasaran(params.id);
 		if (hasil instanceof Response) return hasil;
-		const { akun, cakupan } = hasil;
+		const { pelaku, akun, cakupan } = hasil;
 		if (akun.status !== 'MENUNGGU') return statusSalah('Akun ini tidak sedang menunggu persetujuan');
 
-		const { peran, unitId } = await badan<Skema['SetujuiInput']>(request);
+		const { peran, unitId } = (await badan<Skema['SetujuiInput'] | null>(request)) ?? {};
 		const salah: Record<string, string | null> = {};
-		const baru = peranUnit({ kode: peran, unitId }, salah, ['peran', 'unitId']);
+		const baru = peranUnit({ kode: peran!, unitId: unitId! }, salah, ['peran', 'unitId']);
 		const balasan = tidakSah(salah);
 		if (balasan) return balasan;
-		if (!cakupan.has(unitId)) return tidakBerhak();
+		if (!cakupan.has(baru.unitId) || !bolehGantiPeran(pelaku, akun.peran, [baru])) {
+			return tidakBerhak();
+		}
 
 		const sebelum = ringkas(akun);
 		akun.status = 'AKTIF';
@@ -182,16 +169,21 @@ export const pengguna = [
 	http.put('*/api/pengguna/:id/peran', async ({ params, request }) => {
 		const hasil = sasaran(params.id);
 		if (hasil instanceof Response) return hasil;
-		const { akun, cakupan } = hasil;
+		const { pelaku, akun, cakupan } = hasil;
 
-		const { peran } = await badan<Skema['PeranPenggunaInput']>(request);
+		const { peran } = (await badan<Skema['PeranPenggunaInput'] | null>(request)) ?? {};
+		if (!Array.isArray(peran) || !peran.every((r) => typeof r === 'object' && r !== null)) {
+			return tidakSah({ peran: 'Daftar peran tidak sah' })!;
+		}
 		const salah: Record<string, string | null> = {};
 		const baru = peran.map((r, i) =>
 			peranUnit(r, salah, [`peran[${i}].kode`, `peran[${i}].unitId`])
 		);
 		const balasan = tidakSah(salah);
 		if (balasan) return balasan;
-		if (!baru.every((r) => cakupan.has(r.unitId))) return tidakBerhak();
+		if (!baru.every((r) => cakupan.has(r.unitId)) || !bolehGantiPeran(pelaku, akun.peran, baru)) {
+			return tidakBerhak();
+		}
 		if (adminTerakhir(akun) && !adminPemda(baru)) return tolakAdminTerakhir();
 
 		const sebelum = ringkas(akun);
@@ -211,7 +203,7 @@ export const pengguna = [
 		const pelaku = periksaHak('peran:kelola');
 		if (pelaku instanceof Response) return pelaku;
 
-		const isi = await badan<Skema['PeranInput']>(request);
+		const isi = (await badan<Skema['PeranInput'] | null>(request)) ?? ({} as Skema['PeranInput']);
 		const salah = periksaPeran(isi);
 		if (salah) return salah;
 		if (db.data.peran.some((p) => p.kode === isi.kode)) return kodeGanda();
@@ -229,7 +221,8 @@ export const pengguna = [
 		const peran = db.data.peran.find((p) => p.id === params.id);
 		if (!peran) return tidakDitemukan();
 
-		const { kode, nama, hak } = await badan<Skema['PeranInput']>(request);
+		const { kode, nama, hak } =
+			(await badan<Skema['PeranInput'] | null>(request)) ?? ({} as Skema['PeranInput']);
 		const salah = periksaPeran({ kode, nama, hak });
 		if (salah) return salah;
 		if (db.data.peran.some((p) => p.id !== peran.id && p.kode === kode)) return kodeGanda();

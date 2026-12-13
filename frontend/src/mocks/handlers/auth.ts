@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw';
 import type { components } from '#lib/api/schema.d.ts';
 import { cekEmail, cekNip, cekPassword, cekWajib } from '#lib/validasi.ts';
 import { db, type AkunMock } from '../db.ts';
-import { akunSesi } from './akses.ts';
+import { akunSesi, hakEfektif } from './akses.ts';
 import { catat } from './audit.ts';
 import { badan, galat, tidakSah } from './galat.ts';
 
@@ -27,15 +27,12 @@ const akunEmail = (email: string) =>
 	db.data.pengguna.find((p) => p.email.toLowerCase() === email.toLowerCase());
 
 function saya(akun: AkunMock): Skema['Saya'] {
-	const hak = db.data.peran
-		.filter((p) => akun.peran.some((r) => r.kode === p.kode))
-		.flatMap((p) => p.hak);
 	return {
 		id: akun.id,
 		nama: akun.nama,
 		email: akun.email,
 		peran: akun.peran,
-		hak: [...new Set(hak)],
+		hak: hakEfektif(akun),
 		wajibGantiPassword: akun.wajibGantiPassword
 	};
 }

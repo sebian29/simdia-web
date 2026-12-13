@@ -327,3 +327,179 @@ describe('unit', () => {
 		await expect(unit()).rejects.toMatchObject({ status: 401 });
 	});
 });
+
+describe('batas pemberian hak (R25)', () => {
+	const tolak403 = { status: 403, kode: 'TIDAK_BERHAK' };
+	const peranDinasA = (kode: string, unitId = 'u-dinas-a') => ({ kode, unitId });
+	const beri = (id: string, kode: string, unitId = 'u-dinas-a') => {
+		const unitNama = db.data.unit.find((u) => u.id === unitId)!.nama;
+		akun(id).peran.push({ kode, unitId, unitNama });
+	};
+
+	test('admin bercakupan tidak bisa memberi peran dengan hak administratif yang tak dimilikinya', async () => {
+		const id = pendaftar();
+		adminDinasA();
+
+		for (const kode of ['ADMINISTRATOR', 'PENGURUS_PENGELOLA', 'AUDITOR']) {
+			await expect(setujui(id, kode, 'u-kuasa-a')).rejects.toMatchObject(tolak403);
+			await expect(ubahPeran('p-pimpinan', [peranDinasA(kode)])).rejects.toMatchObject(tolak403);
+		}
+		expect(akun(id).status).toBe('MENUNGGU');
+		expect(akun('p-pimpinan').peran.map((r) => r.kode)).toEqual(['PIMPINAN']);
+		expect(db.data.audit).toHaveLength(0);
+	});
+
+	test('hak operasional tidak membatasi pemberian peran', async () => {
+		adminDinasA();
+
+		await expect(
+			ubahPeran('p-pimpinan', [peranDinasA('PENGURUS_PENGGUNA')])
+		).resolves.toMatchObject({ peran: [{ kode: 'PENGURUS_PENGGUNA' }] });
+	});
+
+	test('tidak bisa memberi hak ke diri sendiri', async () => {
+		adminDinasA();
+		const lama = peranDinasA('ADMINISTRATOR');
+
+		for (const tambahan of [
+			peranDinasA('AUDITOR'),
+			peranDinasA('ADMINISTRATOR', 'u-kuasa-a'),
+			peranDinasA('PENGURUS_PENGELOLA')
+		]) {
+			await expect(ubahPeran('p-pengguna', [lama, tambahan])).rejects.toMatchObject(tolak403);
+		}
+		await expect(
+			ubahPeran('p-pengguna', [lama, peranDinasA('PIMPINAN')])
+		).resolves.toMatchObject({ status: 'AKTIF' });
+	});
+
+	test('tidak bisa mencabut peran yang tidak boleh diberikan', async () => {
+		beri('p-pimpinan', 'ADMINISTRATOR');
+		adminDinasA();
+
+		await expect(ubahPeran('p-pimpinan', [peranDinasA('PIMPINAN')])).rejects.toMatchObject(
+			tolak403
+		);
+	});
+
+	test('tidak bisa mengelola pengguna yang hak administratifnya lebih tinggi', async () => {
+		beri('p-pimpinan', 'PENGURUS_PENGELOLA');
+		const id = pendaftar();
+		beri(id, 'PENGURUS_PENGELOLA', 'u-kuasa-a');
+		adminDinasA();
+
+		for (const permintaan of [
+			() => setujui(id, 'PENGURUS_PEMBANTU'),
+			() => tolak(id),
+			() => nonaktifkan('p-pimpinan'),
+			() => ubahPeran('p-pimpinan', akun('p-pimpinan').peran)
+		]) {
+			await expect(permintaan()).rejects.toMatchObject(tolak403);
+		}
+		expect(akun('p-pimpinan').status).toBe('AKTIF');
+		expect(akun(id).status).toBe('MENUNGGU');
+	});
+
+	test('administrator pusat boleh memberi dan mengelola peran apa pun', async () => {
+		sebagai('p-admin');
+
+		await expect(
+			ubahPeran('p-pengelola', [{ kode: 'ADMINISTRATOR', unitId: 'u-pemda' }])
+		).resolves.toMatchObject({ status: 'AKTIF' });
+		// PENGURUS_PENGELOLA membawa periode:kelola yang tidak dimiliki ADMINISTRATOR.
+		await expect(
+			ubahPeran('p-pimpinan', [{ kode: 'PENGURUS_PENGELOLA', unitId: 'u-pemda' }])
+		).resolves.toBeDefined();
+		await expect(nonaktifkan('p-pimpinan')).resolves.toMatchObject({ status: 'NONAKTIF' });
+	});
+});
+
+describe('hak yang hanya berlaku di unit puncak', () => {
+	const saya = () => ambil(api.GET('/api/auth/saya'));
+	const isi = { kode: 'BARU', nama: 'Baru', hak: [] };
+
+	test('admin bercakupan tidak bisa mengubah peran dan tidak mendapat menunya', async () => {
+		adminDinasA();
+		const id = { params: { path: { id: 'r-pimpinan' } } };
+
+		for (const permintaan of [
+			ambil(api.POST('/api/peran', { body: isi })),
+			ambil(api.PUT('/api/peran/{id}', { ...id, body: { ...isi, kode: 'PIMPINAN' } })),
+			ambil(api.GET('/api/hak'))
+		]) {
+			await expect(permintaan).rejects.toMatchObject({ status: 403, kode: 'TIDAK_BERHAK' });
+		}
+		const { hak } = await saya();
+		expect(hak).toContain('pengguna:kelola');
+		expect(hak).not.toContain('peran:kelola');
+		expect(hak).not.toContain('audit:baca');
+	});
+
+	test('pemegang audit:baca di bawah unit puncak tidak bisa membaca audit', async () => {
+		akun('p-pimpinan').peran = [
+			{ kode: 'AUDITOR', unitId: 'u-dinas-a', unitNama: 'Dinas Contoh A' }
+		];
+		sebagai('p-pimpinan');
+
+		await expect(ambil(api.GET('/api/audit'))).rejects.toMatchObject({
+			status: 403,
+			kode: 'TIDAK_BERHAK'
+		});
+		expect((await saya()).hak).not.toContain('audit:baca');
+	});
+
+	test('di unit puncak keduanya berlaku', async () => {
+		sebagai('p-admin');
+
+		expect((await saya()).hak).toEqual(
+			expect.arrayContaining(['peran:kelola', 'audit:baca'])
+		);
+	});
+});
+
+describe('badan yang bentuknya salah', () => {
+	test.each([undefined, null, 'AUDITOR', {}, [null], ['AUDITOR']])(
+		'peran pengguna %j dibalas 400',
+		async (peran) => {
+			sebagai('p-admin');
+
+			await expect(ubahPeran('p-pimpinan', peran as never)).rejects.toMatchObject({
+				status: 400,
+				kode: 'VALIDASI',
+				errors: { peran: 'Daftar peran tidak sah' }
+			});
+			expect(akun('p-pimpinan').peran).toHaveLength(1);
+		}
+	);
+
+	test('peran tanpa hak, kode, atau nama dibalas 400', async () => {
+		sebagai('p-admin');
+		const rusak = {} as never;
+
+		for (const permintaan of [
+			ambil(api.POST('/api/peran', { body: rusak })),
+			ambil(api.PUT('/api/peran/{id}', { params: { path: { id: 'r-pimpinan' } }, body: rusak }))
+		]) {
+			await expect(permintaan).rejects.toMatchObject({
+				status: 400,
+				kode: 'VALIDASI',
+				errors: {
+					kode: expect.any(String),
+					nama: 'Wajib diisi',
+					hak: 'Hak tidak dikenal'
+				}
+			});
+		}
+	});
+});
+
+test('pengguna hanya dikirim dengan isian yang diizinkan', async () => {
+	Object.assign(akun('p-pimpinan'), { rahasiaBaru: 'jangan-keluar' });
+	sebagai('p-admin');
+
+	const { data } = await daftar({ cari: 'pimpinan' });
+
+	expect(Object.keys(data[0]).sort()).toEqual(
+		['email', 'id', 'nama', 'nip', 'peran', 'status', 'unitId', 'unitNama']
+	);
+});

@@ -30,6 +30,25 @@ info:
     - Membaca satu objek di luar cakupan: 404 `TIDAK_DITEMUKAN`.
     - Menulis ke unit di luar cakupan: 403 `TIDAK_BERHAK`.
 
+    `peran:kelola` dan `audit:baca` hanya berlaku bila perannya berada di unit puncak. Perhitungan hak efektif
+    yang sama dipakai untuk memeriksa permintaan dan untuk `Saya.hak`.
+
+    ### Batas pemberian hak
+    "Administrator pusat" adalah pemegang `peran:kelola` di unit puncak; ia boleh memberi dan mencabut peran apa pun.
+    Hak administratif: `pengguna:baca`, `pengguna:kelola`, `peran:kelola`, `unit:kelola`, `kodefikasi:kelola`,
+    `audit:baca`, `periode:kelola`. Selain administrator pusat:
+    - Peran hanya boleh diberikan atau dicabut pada satu unit bila setiap hak administratif di dalamnya juga
+      dimiliki pelaku di unit itu. Hak operasional tidak membatasi.
+    - Pengguna yang memiliki hak administratif di unit tempat pelaku tidak memilikinya tidak boleh disetujui,
+      ditolak, dinonaktifkan, atau diubah perannya.
+    - Berlaku juga untuk akun pelaku sendiri.
+
+    Pelanggaran dibalas 403 `TIDAK_BERHAK`.
+
+    ### Administrator terakhir
+    Yang dihitung adalah akun AKTIF berperan `ADMINISTRATOR` di unit puncak. Peran `ADMINISTRATOR` tidak boleh
+    berganti kode atau kehilangan `pengguna:kelola` dan `peran:kelola` (422 `ADMIN_TERAKHIR`).
+
     ## Daftar berhalaman
     Parameter `halaman` (mulai 1), `ukuran`, dan `cari`; balasan `{data, total}` dengan `total` = jumlah
     seluruh baris yang cocok.
@@ -256,6 +275,8 @@ paths:
       tags: [pengguna]
       operationId: daftarPengguna
       summary: Daftar pengguna
+      description: |
+        Hanya akun yang unit kerjanya dicakup. Akun MENUNGGU lebih dulu, lalu menurut nama.
       x-hak: ['pengguna:baca']
       parameters:
         - { $ref: '#/components/parameters/Halaman' }
@@ -277,6 +298,9 @@ paths:
       tags: [pengguna]
       operationId: setujuiPengguna
       summary: Menyetujui akun MENUNGGU dan menetapkan satu peran pada satu unit
+      description: |
+        Ditolak 403 bila akun sasaran di luar cakupan atau hak administratifnya melebihi pelaku (lihat Batas pemberian hak).
+        Peran yang diberikan juga dibatasi aturan yang sama.
       x-hak: ['pengguna:kelola']
       security:
         - sesi: []
@@ -305,6 +329,8 @@ paths:
       tags: [pengguna]
       operationId: tolakPengguna
       summary: Menolak akun MENUNGGU
+      description: |
+        Ditolak 403 bila akun sasaran di luar cakupan atau hak administratifnya melebihi pelaku (lihat Batas pemberian hak).
       x-hak: ['pengguna:kelola']
       security:
         - sesi: []
@@ -327,6 +353,9 @@ paths:
       tags: [pengguna]
       operationId: nonaktifkanPengguna
       summary: Menonaktifkan akun dan mencabut sesinya
+      description: |
+        Ditolak 403 bila akun sasaran di luar cakupan atau hak administratifnya melebihi pelaku (lihat Batas pemberian hak).
+        Administrator terakhir: 422 `ADMIN_TERAKHIR`.
       x-hak: ['pengguna:kelola']
       security:
         - sesi: []
@@ -350,6 +379,10 @@ paths:
       tags: [pengguna]
       operationId: ubahPeranPengguna
       summary: Mengganti seluruh peran seorang pengguna
+      description: |
+        Ditolak 403 bila akun sasaran di luar cakupan atau hak administratifnya melebihi pelaku (lihat Batas pemberian hak).
+        Tiap peran yang ditambah atau dicabut dibatasi aturan yang sama, termasuk pada akun sendiri.
+        Seluruh unit peran lama dan baru harus dicakup. `peran` bukan array: 400 `VALIDASI`.
       x-hak: ['pengguna:kelola']
       security:
         - sesi: []
@@ -393,6 +426,8 @@ paths:
       tags: [peran]
       operationId: buatPeran
       summary: Menambah peran
+      description: |
+        `peran:kelola` hanya berlaku di unit puncak. `hak` wajib array (400 `VALIDASI`).
       x-hak: ['peran:kelola']
       security:
         - sesi: []
@@ -420,6 +455,9 @@ paths:
       tags: [peran]
       operationId: ubahPeran
       summary: Mengubah peran
+      description: |
+        `peran:kelola` hanya berlaku di unit puncak. `hak` wajib array (400 `VALIDASI`).
+        Peran `ADMINISTRATOR` tidak boleh berganti kode atau kehilangan `pengguna:kelola` dan `peran:kelola`.
       x-hak: ['peran:kelola']
       security:
         - sesi: []
@@ -447,6 +485,8 @@ paths:
       tags: [peran]
       operationId: daftarHak
       summary: Semua hak yang bisa diberikan ke peran
+      description: |
+        `peran:kelola` hanya berlaku di unit puncak.
       x-hak: ['peran:kelola']
       responses:
         '200':
@@ -1089,6 +1129,9 @@ paths:
       tags: [audit]
       operationId: daftarAudit
       summary: Audit log, terbaru lebih dulu
+      description: |
+        `audit:baca` hanya berlaku di unit puncak; log tidak disaring per unit.
+        `dari` dan `sampai` adalah tanggal menurut zona waktu Asia/Jakarta.
       x-hak: ['audit:baca']
       parameters:
         - name: dari
@@ -1270,7 +1313,7 @@ components:
           items: { $ref: '#/components/schemas/PeranUnit' }
         hak:
           type: array
-          description: Gabungan hak seluruh peran
+          description: Hak efektif gabungan seluruh peran (lihat Hak akses)
           items: { $ref: '#/components/schemas/Hak' }
         wajibGantiPassword:
           type: boolean

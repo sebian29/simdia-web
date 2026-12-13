@@ -34,12 +34,9 @@ export function catat(
 	});
 }
 
-/** Tanggal setempat, supaya saringan cocok dengan waktu yang tampil di layar. */
-function tanggal(waktu: string) {
-	const t = new Date(waktu);
-	const dua = (n: number) => String(n).padStart(2, '0');
-	return `${t.getFullYear()}-${dua(t.getMonth() + 1)}-${dua(t.getDate())}`;
-}
+/** Tanggal YYYY-MM-DD menurut Asia/Jakarta, zona waktu saringan audit. */
+const tanggal = (waktu: string) =>
+	new Date(waktu).toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
 
 export const audit = [
 	http.get('*/api/audit', ({ request }) => {

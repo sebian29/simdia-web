@@ -21,10 +21,15 @@
 	let dipilih = $state<Audit | null>(null);
 
 	const waktu = (a: Audit) =>
-		new Date(a.waktu).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'medium' });
+		new Date(a.waktu).toLocaleString('id-ID', {
+			dateStyle: 'medium',
+			timeStyle: 'medium',
+			// Sama dengan zona waktu saringan tanggal di server.
+			timeZone: 'Asia/Jakarta'
+		});
 
 	const kolom: Kolom<Audit>[] = [
-		{ judul: 'Waktu', isi: waktu },
+		{ judul: 'Waktu (WIB)', isi: waktu },
 		{ judul: 'Pelaku', isi: (a) => a.pelaku },
 		{ judul: 'Aksi', isi: (a) => a.aksi },
 		{ judul: 'Objek', isi: (a) => [a.objek, a.objekId].filter(Boolean).join(' ') },

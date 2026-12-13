@@ -182,7 +182,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Daftar pengguna */
+        /**
+         * Daftar pengguna
+         * @description Hanya akun yang unit kerjanya dicakup. Akun MENUNGGU lebih dulu, lalu menurut nama.
+         */
         get: operations["daftarPengguna"];
         put?: never;
         post?: never;
@@ -203,7 +206,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Menyetujui akun MENUNGGU dan menetapkan satu peran pada satu unit */
+        /**
+         * Menyetujui akun MENUNGGU dan menetapkan satu peran pada satu unit
+         * @description Ditolak 403 bila akun sasaran di luar cakupan atau hak administratifnya melebihi pelaku (lihat Batas pemberian hak).
+         *     Peran yang diberikan juga dibatasi aturan yang sama.
+         */
         post: operations["setujuiPengguna"];
         delete?: never;
         options?: never;
@@ -222,7 +229,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Menolak akun MENUNGGU */
+        /**
+         * Menolak akun MENUNGGU
+         * @description Ditolak 403 bila akun sasaran di luar cakupan atau hak administratifnya melebihi pelaku (lihat Batas pemberian hak).
+         */
         post: operations["tolakPengguna"];
         delete?: never;
         options?: never;
@@ -241,7 +251,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Menonaktifkan akun dan mencabut sesinya */
+        /**
+         * Menonaktifkan akun dan mencabut sesinya
+         * @description Ditolak 403 bila akun sasaran di luar cakupan atau hak administratifnya melebihi pelaku (lihat Batas pemberian hak).
+         *     Administrator terakhir: 422 `ADMIN_TERAKHIR`.
+         */
         post: operations["nonaktifkanPengguna"];
         delete?: never;
         options?: never;
@@ -259,7 +273,12 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Mengganti seluruh peran seorang pengguna */
+        /**
+         * Mengganti seluruh peran seorang pengguna
+         * @description Ditolak 403 bila akun sasaran di luar cakupan atau hak administratifnya melebihi pelaku (lihat Batas pemberian hak).
+         *     Tiap peran yang ditambah atau dicabut dibatasi aturan yang sama, termasuk pada akun sendiri.
+         *     Seluruh unit peran lama dan baru harus dicakup. `peran` bukan array: 400 `VALIDASI`.
+         */
         put: operations["ubahPeranPengguna"];
         post?: never;
         delete?: never;
@@ -278,7 +297,10 @@ export interface paths {
         /** Daftar peran */
         get: operations["daftarPeran"];
         put?: never;
-        /** Menambah peran */
+        /**
+         * Menambah peran
+         * @description `peran:kelola` hanya berlaku di unit puncak. `hak` wajib array (400 `VALIDASI`).
+         */
         post: operations["buatPeran"];
         delete?: never;
         options?: never;
@@ -296,7 +318,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Mengubah peran */
+        /**
+         * Mengubah peran
+         * @description `peran:kelola` hanya berlaku di unit puncak. `hak` wajib array (400 `VALIDASI`).
+         *     Peran `ADMINISTRATOR` tidak boleh berganti kode atau kehilangan `pengguna:kelola` dan `peran:kelola`.
+         */
         put: operations["ubahPeran"];
         post?: never;
         delete?: never;
@@ -312,7 +338,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Semua hak yang bisa diberikan ke peran */
+        /**
+         * Semua hak yang bisa diberikan ke peran
+         * @description `peran:kelola` hanya berlaku di unit puncak.
+         */
         get: operations["daftarHak"];
         put?: never;
         post?: never;
@@ -683,7 +712,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Audit log, terbaru lebih dulu */
+        /**
+         * Audit log, terbaru lebih dulu
+         * @description `audit:baca` hanya berlaku di unit puncak; log tidak disaring per unit.
+         *     `dari` dan `sampai` adalah tanggal menurut zona waktu Asia/Jakarta.
+         */
         get: operations["daftarAudit"];
         put?: never;
         post?: never;
@@ -730,7 +763,7 @@ export interface components {
             /** Format: email */
             email: string;
             peran: components["schemas"]["PeranUnit"][];
-            /** @description Gabungan hak seluruh peran */
+            /** @description Hak efektif gabungan seluruh peran (lihat Hak akses) */
             hak: components["schemas"]["Hak"][];
             /** @description true selama password awal belum diganti; endpoint lain terkunci (lihat Wajib ganti password) */
             wajibGantiPassword: boolean;

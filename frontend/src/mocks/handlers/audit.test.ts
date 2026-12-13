@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { ambil, api } from '../../lib/api/client.ts';
 import type { paths } from '../../lib/api/schema.d.ts';
 import { db } from '../db.ts';
@@ -124,9 +124,11 @@ test('daftar audit butuh audit:baca', async () => {
 });
 
 test('terbaru lebih dulu, disaring dan berhalaman', async () => {
-	const baris = (id: string, waktu: Date, pelaku: string, aksi: string) => ({
+	// Saringan tanggal memakai Asia/Jakarta, apa pun zona waktu mesinnya.
+	vi.stubEnv('TZ', 'America/New_York');
+	const baris = (id: string, waktu: string, pelaku: string, aksi: string) => ({
 		id,
-		waktu: waktu.toISOString(),
+		waktu,
 		pelaku,
 		aksi,
 		objek: 'pengguna',
@@ -136,9 +138,9 @@ test('terbaru lebih dulu, disaring dan berhalaman', async () => {
 		ip: '127.0.0.1'
 	});
 	db.data.audit = [
-		baris('1', new Date(2026, 0, 1, 23, 59), 'admin@contoh.test', 'LOGOUT'),
-		baris('2', new Date(2026, 0, 2, 0, 1), 'auditor@contoh.test', 'LOGOUT'),
-		baris('3', new Date(2026, 0, 3, 12, 0), 'admin@contoh.test', 'LOGIN_BERHASIL')
+		baris('1', '2026-01-01T16:59:00Z', 'admin@contoh.test', 'LOGOUT'),
+		baris('2', '2026-01-01T17:01:00Z', 'auditor@contoh.test', 'LOGOUT'),
+		baris('3', '2026-01-03T05:00:00Z', 'admin@contoh.test', 'LOGIN_BERHASIL')
 	];
 	sebagai('p-auditor');
 	const id = async (query: Query) => (await audit(query)).data.map((a) => a.id);
@@ -152,4 +154,5 @@ test('terbaru lebih dulu, disaring dan berhalaman', async () => {
 	await expect(id({ cari: 'berhasil' })).resolves.toEqual(['3']);
 	await expect(id({ ukuran: 2, halaman: 2 })).resolves.toEqual(['1']);
 	await expect(audit({ ukuran: 2 })).resolves.toMatchObject({ total: 3 });
+	vi.unstubAllEnvs();
 });
