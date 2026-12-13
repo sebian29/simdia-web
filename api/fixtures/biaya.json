@@ -12,21 +12,27 @@
     "harapan": ["33.33", "33.33", "33.34"]
   },
   {
-    "nama": "setengah-sen-ke-atas",
+    "nama": "setengah-sen-dipotong",
     "nilaiBaris": ["100.00", "100.00"],
     "biaya": "0.01",
-    "harapan": ["0.01", "0.00"]
+    "harapan": ["0.00", "0.01"]
   },
   {
     "nama": "potongan-lebih-besar-dari-biaya",
     "nilaiBaris": ["100.00", "100.00"],
     "biaya": "-0.01",
-    "harapan": ["-0.01", "0.00"]
+    "harapan": ["0.00", "-0.01"]
   },
   {
     "nama": "semua-nilai-nol-dibagi-rata",
     "nilaiBaris": ["0.00", "0.00", "0.00"],
     "biaya": "0.05",
-    "harapan": ["0.02", "0.02", "0.01"]
+    "harapan": ["0.01", "0.01", "0.03"]
+  },
+  {
+    "nama": "semua-nilai-nol-sen-ke-baris-terakhir",
+    "nilaiBaris": ["0.00", "0.00", "0.00", "0.00"],
+    "biaya": "0.02",
+    "harapan": ["0.00", "0.00", "0.00", "0.02"]
   }
 ]

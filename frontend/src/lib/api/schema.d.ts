@@ -727,7 +727,7 @@ export interface components {
             peran: components["schemas"]["PeranUnit"][];
             /** @description Gabungan hak seluruh peran */
             hak: components["schemas"]["Hak"][];
-            /** @description true selama password awal belum diganti lewat `POST /api/auth/ganti-password` */
+            /** @description true selama password awal belum diganti; endpoint lain terkunci (lihat Wajib ganti password) */
             wajibGantiPassword: boolean;
         };
         LoginInput: {
@@ -928,6 +928,9 @@ export interface components {
              *     berikutnya melanjutkan. Nilai parsial = sisa nilai alokasi x qty / sisa qty, HALF_UP.
              *     Melebihi sisa: 422 `KOREKSI_MELEBIHI`.
              *     Tanpa asalItemId dan tanpa hargaSatuan: nilai penerimaan terakhir x qty / qty penerimaan itu, HALF_UP.
+             *     Penerimaan terakhir = barang masuk terbaru sebelum transaksi ini (menurut tanggal, lalu urutan catat)
+             *     yang harganya diisi; koreksi tambah dan masuk yang nilainya diturunkan tidak dihitung.
+             *     Bila tidak ada: 422 `HARGA_TIDAK_ADA`.
              */
             asalItemId?: components["schemas"]["Id"];
         };
@@ -935,8 +938,8 @@ export interface components {
             item: components["schemas"]["TransaksiItemInput"][];
             /**
              * @description Kosong untuk jenis keluar. Total biaya (biaya dikurangi potongan) dibagi ke baris sebanding
-             *     nilai harganya, dibulatkan HALF_UP ke sen, sisa pembulatan ke baris terakhir; bila semua nilai
-             *     harga 0, dibagi rata. Potongan tidak boleh membuat nilai baris mana pun negatif
+             *     nilai harganya; bila semua nilai harga 0, dibagi rata. Tiap bagian dipotong ke sen ke arah nol,
+             *     seluruh sisanya ke baris terakhir. Potongan tidak boleh membuat nilai baris mana pun negatif
              *     (400 `VALIDASI`, `errors.biaya`).
              */
             biaya: components["schemas"]["Biaya"][];
@@ -983,7 +986,7 @@ export interface components {
         Stok: {
             unitId: components["schemas"]["Id"];
             barangId: components["schemas"]["Id"];
-            namaBarang: string;
+            barangNama: string;
             satuanDasar: string;
             qty: components["schemas"]["Jumlah"];
             nilai: components["schemas"]["Uang"];
@@ -997,7 +1000,7 @@ export interface components {
         Semester: 1 | 2;
         OpnameItem: {
             barangId: components["schemas"]["Id"];
-            namaBarang: string;
+            barangNama: string;
             satuanDasar: string;
             qtyBuku: components["schemas"]["Jumlah"];
             /** @description null selama belum dihitung */
@@ -1134,7 +1137,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description Tidak berhak, CSRF tidak sah, atau akun tidak aktif */
+        /** @description Tidak berhak, CSRF tidak sah, akun tidak aktif, atau wajib ganti password */
         Galat403: {
             headers: {
                 [name: string]: unknown;
@@ -1396,6 +1399,7 @@ export interface operations {
                     "application/json": components["schemas"]["UnitRingkas"][];
                 };
             };
+            403: components["responses"]["Galat403"];
         };
     };
     daftarPengguna: {

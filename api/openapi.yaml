@@ -9,7 +9,7 @@ info:
     ## Bentuk data
     - Uang, jumlah, dan faktor satuan dikirim sebagai **string desimal** dengan titik, tanpa pemisah ribuan.
       Permintaan boleh memakai 0 sampai 2 angka di belakang titik; balasan selalu 2 angka (`"8333.33"`).
-      Pembulatan HALF_UP ke sen.
+      Pembulatan HALF_UP ke sen, kecuali pembagian biaya dokumen (dipotong; lihat `TransaksiInput.biaya`).
     - Tanggal `YYYY-MM-DD`; waktu RFC 3339.
     - Isian yang tidak ada di `required` dihilangkan dari balasan bila kosong, bukan dikirim `null`.
       Isian bertipe `[..., 'null']` yang ada di `required` selalu dikirim.
@@ -17,6 +17,11 @@ info:
     ## Sesi dan CSRF
     Sesi memakai cookie `SESSION` (HttpOnly, Secure, SameSite=Lax). Setiap `POST`, `PUT`, dan `PATCH`
     wajib membawa header `X-XSRF-TOKEN` berisi nilai cookie `XSRF-TOKEN` (ambil lewat `GET /api/auth/csrf`).
+
+    ## Wajib ganti password
+    Selama `wajibGantiPassword` pengguna sesi bernilai true, semua endpoint selain `GET /api/auth/csrf`,
+    `GET /api/auth/saya`, `POST /api/auth/ganti-password`, dan `POST /api/auth/logout` membalas 403
+    `WAJIB_GANTI_PASSWORD`.
 
     ## Hak akses
     `x-hak` pada operasi adalah daftar hak; cukup memiliki salah satunya. Cakupan unit: peran pada satu unit
@@ -43,6 +48,7 @@ info:
     | 403 | `MENUNGGU_PERSETUJUAN` | Akun belum disetujui |
     | 403 | `AKUN_DITOLAK` | Pendaftaran ditolak |
     | 403 | `AKUN_NONAKTIF` | Akun dinonaktifkan |
+    | 403 | `WAJIB_GANTI_PASSWORD` | Password awal belum diganti |
     | 404 | `TIDAK_DITEMUKAN` | Objek tidak ada atau di luar cakupan |
     | 409 | `KODE_GANDA` | Kode sudah dipakai |
     | 409 | `STOK_KURANG` | Stok menjadi minus; `detail` menyebut jumlah tersedia atau dokumen terdampak |
@@ -52,6 +58,7 @@ info:
     | 422 | `SIKLUS` | Induk berasal dari turunannya sendiri |
     | 422 | `ADMIN_TERAKHIR` | Administrator aktif terakhir tidak boleh hilang |
     | 422 | `KOREKSI_MELEBIHI` | Koreksi tambah melebihi sisa penyaluran asal yang belum dikembalikan |
+    | 422 | `HARGA_TIDAK_ADA` | Koreksi tambah tanpa harga dan belum ada penerimaan sebelumnya |
     | 422 | `SATUAN_TIDAK_DIKENAL` | Satuan tidak terdaftar pada barang |
     | 422 | `SATUAN_DASAR_TERPAKAI` | Satuan dasar barang yang sudah bertransaksi tidak bisa diubah |
     | 422 | `BIAYA_TIDAK_SAMA` | Jumlah pembagian manual tidak sama dengan total biaya |
@@ -237,6 +244,7 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/UnitRingkas' }
+        '403': { $ref: '#/components/responses/Galat403' }
 
   /api/pengguna:
     get:
@@ -1155,7 +1163,7 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
     Galat403:
-      description: Tidak berhak, CSRF tidak sah, atau akun tidak aktif
+      description: Tidak berhak, CSRF tidak sah, akun tidak aktif, atau wajib ganti password
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -1261,7 +1269,7 @@ components:
           items: { $ref: '#/components/schemas/Hak' }
         wajibGantiPassword:
           type: boolean
-          description: true selama password awal belum diganti lewat `POST /api/auth/ganti-password`
+          description: true selama password awal belum diganti; endpoint lain terkunci (lihat Wajib ganti password)
 
     LoginInput:
       type: object
@@ -1548,6 +1556,9 @@ components:
             berikutnya melanjutkan. Nilai parsial = sisa nilai alokasi x qty / sisa qty, HALF_UP.
             Melebihi sisa: 422 `KOREKSI_MELEBIHI`.
             Tanpa asalItemId dan tanpa hargaSatuan: nilai penerimaan terakhir x qty / qty penerimaan itu, HALF_UP.
+            Penerimaan terakhir = barang masuk terbaru sebelum transaksi ini (menurut tanggal, lalu urutan catat)
+            yang harganya diisi; koreksi tambah dan masuk yang nilainya diturunkan tidak dihitung.
+            Bila tidak ada: 422 `HARGA_TIDAK_ADA`.
 
     TransaksiInput:
       allOf:
@@ -1563,8 +1574,8 @@ components:
               type: array
               description: |
                 Kosong untuk jenis keluar. Total biaya (biaya dikurangi potongan) dibagi ke baris sebanding
-                nilai harganya, dibulatkan HALF_UP ke sen, sisa pembulatan ke baris terakhir; bila semua nilai
-                harga 0, dibagi rata. Potongan tidak boleh membuat nilai baris mana pun negatif
+                nilai harganya; bila semua nilai harga 0, dibagi rata. Tiap bagian dipotong ke sen ke arah nol,
+                seluruh sisanya ke baris terakhir. Potongan tidak boleh membuat nilai baris mana pun negatif
                 (400 `VALIDASI`, `errors.biaya`).
               items: { $ref: '#/components/schemas/Biaya' }
 
@@ -1635,11 +1646,11 @@ components:
 
     Stok:
       type: object
-      required: [unitId, barangId, namaBarang, satuanDasar, qty, nilai, lapisan]
+      required: [unitId, barangId, barangNama, satuanDasar, qty, nilai, lapisan]
       properties:
         unitId: { $ref: '#/components/schemas/Id' }
         barangId: { $ref: '#/components/schemas/Id' }
-        namaBarang: { type: string }
+        barangNama: { type: string }
         satuanDasar: { type: string }
         qty: { $ref: '#/components/schemas/Jumlah' }
         nilai: { $ref: '#/components/schemas/Uang' }
@@ -1655,10 +1666,10 @@ components:
 
     OpnameItem:
       type: object
-      required: [barangId, namaBarang, satuanDasar, qtyBuku, qtyFisik]
+      required: [barangId, barangNama, satuanDasar, qtyBuku, qtyFisik]
       properties:
         barangId: { $ref: '#/components/schemas/Id' }
-        namaBarang: { type: string }
+        barangNama: { type: string }
         satuanDasar: { type: string }
         qtyBuku: { $ref: '#/components/schemas/Jumlah' }
         qtyFisik:
