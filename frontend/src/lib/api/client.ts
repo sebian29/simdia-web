@@ -24,7 +24,7 @@ export class GalatApi extends Error {
 	override name = 'GalatApi';
 
 	constructor(
-		/** Status HTTP; 0 bila server tidak terjangkau. */
+		/** Status HTTP; 0 bila tidak ada balasan yang bisa dipakai. */
 		readonly status: number,
 		readonly kode: string,
 		pesan: string,
@@ -39,9 +39,12 @@ export async function ambil<T>(
 	permintaan: Promise<{ data?: T; error?: unknown; response: Response }>
 ): Promise<T> {
 	const { data, error, response } = await permintaan.catch((sebab: unknown) => {
-		// fetch menolak dengan TypeError hanya untuk kegagalan jaringan.
-		if (!(sebab instanceof TypeError)) throw sebab;
-		throw new GalatApi(0, 'TIDAK_TERHUBUNG', 'Tidak dapat menghubungi server', {}, { cause: sebab });
+		// fetch menolak dengan TypeError; selain itu berasal dari membaca balasan (misalnya HTML berstatus 200).
+		const [kode, pesan] =
+			sebab instanceof TypeError
+				? ['TIDAK_TERHUBUNG', 'Tidak dapat menghubungi server']
+				: ['BALASAN_TIDAK_SAH', 'Balasan server tidak dapat dibaca'];
+		throw new GalatApi(0, kode, pesan, {}, { cause: sebab });
 	});
 
 	if (response.ok) return data as T;

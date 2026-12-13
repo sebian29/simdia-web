@@ -22,5 +22,11 @@
     "nilaiBaris": ["100.00", "100.00"],
     "biaya": "-0.01",
     "harapan": ["-0.01", "0.00"]
+  },
+  {
+    "nama": "semua-nilai-nol-dibagi-rata",
+    "nilaiBaris": ["0.00", "0.00", "0.00"],
+    "biaya": "0.05",
+    "harapan": ["0.02", "0.02", "0.01"]
   }
 ]

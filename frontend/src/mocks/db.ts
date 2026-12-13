@@ -2,7 +2,7 @@ import type { components } from '#lib/api/schema.d.ts';
 
 type Skema = components['schemas'];
 
-export type AkunMock = Skema['Pengguna'] & { password: string };
+export type AkunMock = Skema['Pengguna'] & { password: string; wajibGantiPassword: boolean };
 
 export interface DataMock {
 	unit: Skema['Unit'][];
@@ -18,7 +18,7 @@ export interface DataMock {
 	sesiPenggunaId: string | null;
 }
 
-const KUNCI = 'simdia.mock.v1';
+const KUNCI = 'simdia.mock.v2';
 
 const nip = (n: number) => String(n).padStart(18, '0');
 
@@ -138,7 +138,8 @@ function penggunaContoh(unit: Skema['Unit'][]): AkunMock[] {
 			unitNama,
 			status: 'AKTIF',
 			peran: [{ kode, unitId, unitNama }],
-			password: 'Contoh-sandi-123'
+			password: 'Contoh-sandi-123',
+			wajibGantiPassword: false
 		};
 	};
 

@@ -18,7 +18,8 @@ export const handlers = [
 			nama: akun.nama,
 			email: akun.email,
 			peran: akun.peran,
-			hak: [...new Set(hak)]
+			hak: [...new Set(hak)],
+			wajibGantiPassword: akun.wajibGantiPassword
 		};
 		return HttpResponse.json(saya);
 	})

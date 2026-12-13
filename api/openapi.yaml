@@ -51,6 +51,7 @@ info:
     | 409 | `STATUS_TIDAK_SESUAI` | Status objek tidak mengizinkan tindakan ini |
     | 422 | `SIKLUS` | Induk berasal dari turunannya sendiri |
     | 422 | `ADMIN_TERAKHIR` | Administrator aktif terakhir tidak boleh hilang |
+    | 422 | `KOREKSI_MELEBIHI` | Koreksi tambah melebihi sisa penyaluran asal yang belum dikembalikan |
     | 422 | `SATUAN_TIDAK_DIKENAL` | Satuan tidak terdaftar pada barang |
     | 422 | `SATUAN_DASAR_TERPAKAI` | Satuan dasar barang yang sudah bertransaksi tidak bisa diubah |
     | 422 | `BIAYA_TIDAK_SAMA` | Jumlah pembagian manual tidak sama dengan total biaya |
@@ -200,6 +201,27 @@ paths:
         '400': { $ref: '#/components/responses/Galat400' }
         '403': { $ref: '#/components/responses/Galat403' }
         '422': { $ref: '#/components/responses/Galat422' }
+
+  /api/auth/ganti-password:
+    post:
+      tags: [auth]
+      operationId: gantiPassword
+      summary: Mengganti password sendiri; wajibGantiPassword menjadi false
+      description: Password lama yang salah dibalas 400 `VALIDASI` pada `errors.passwordLama`, bukan 401.
+      security:
+        - sesi: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GantiPasswordInput' }
+      responses:
+        '204':
+          description: Password diganti
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
 
   /api/publik/unit:
     get:
@@ -642,6 +664,20 @@ paths:
   /api/barang/{id}:
     parameters:
       - { $ref: '#/components/parameters/Id' }
+    get:
+      tags: [barang]
+      operationId: ambilBarang
+      summary: Satu barang
+      x-hak: ['barang:baca']
+      responses:
+        '200':
+          description: Barang
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Barang' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '404': { $ref: '#/components/responses/Galat404' }
     patch:
       tags: [barang]
       operationId: ubahBarang
@@ -1211,7 +1247,7 @@ components:
 
     Saya:
       type: object
-      required: [id, nama, email, peran, hak]
+      required: [id, nama, email, peran, hak, wajibGantiPassword]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         nama: { type: string }
@@ -1223,6 +1259,9 @@ components:
           type: array
           description: Gabungan hak seluruh peran
           items: { $ref: '#/components/schemas/Hak' }
+        wajibGantiPassword:
+          type: boolean
+          description: true selama password awal belum diganti lewat `POST /api/auth/ganti-password`
 
     LoginInput:
       type: object
@@ -1250,6 +1289,13 @@ components:
       properties:
         token: { type: string, minLength: 1 }
         password: { type: string, minLength: 12 }
+
+    GantiPasswordInput:
+      type: object
+      required: [passwordLama, passwordBaru]
+      properties:
+        passwordLama: { type: string }
+        passwordBaru: { type: string, minLength: 12 }
 
     UnitRingkas:
       type: object
@@ -1496,7 +1542,12 @@ components:
             dengan total biaya (biaya dikurangi potongan).
         asalItemId:
           $ref: '#/components/schemas/Id'
-          description: 'KOREKSI_TAMBAH: baris penyaluran asal, supaya memakai harga belinya'
+          description: |
+            KOREKSI_TAMBAH: baris penyaluran asal, supaya memakai harga belinya. Diambil dari alokasi baris itu,
+            lapisan termuda lebih dulu, hanya sisa yang belum dikembalikan oleh koreksi sebelumnya; koreksi
+            berikutnya melanjutkan. Nilai parsial = sisa nilai alokasi x qty / sisa qty, HALF_UP.
+            Melebihi sisa: 422 `KOREKSI_MELEBIHI`.
+            Tanpa asalItemId dan tanpa hargaSatuan: nilai penerimaan terakhir x qty / qty penerimaan itu, HALF_UP.
 
     TransaksiInput:
       allOf:
@@ -1510,7 +1561,11 @@ components:
               items: { $ref: '#/components/schemas/TransaksiItemInput' }
             biaya:
               type: array
-              description: Kosong untuk jenis keluar
+              description: |
+                Kosong untuk jenis keluar. Total biaya (biaya dikurangi potongan) dibagi ke baris sebanding
+                nilai harganya, dibulatkan HALF_UP ke sen, sisa pembulatan ke baris terakhir; bila semua nilai
+                harga 0, dibagi rata. Potongan tidak boleh membuat nilai baris mana pun negatif
+                (400 `VALIDASI`, `errors.biaya`).
               items: { $ref: '#/components/schemas/Biaya' }
 
     Alokasi:
@@ -1526,9 +1581,11 @@ components:
       allOf:
         - $ref: '#/components/schemas/TransaksiItemInput'
         - type: object
-          required: [id, faktor, qtyDasar, nilaiHarga, biayaDibagi, nilai, alokasi]
+          required: [id, barangNama, satuanDasar, faktor, qtyDasar, nilaiHarga, biayaDibagi, nilai, alokasi]
           properties:
             id: { $ref: '#/components/schemas/Id' }
+            barangNama: { type: string }
+            satuanDasar: { type: string, description: Satuan dari qtyDasar }
             faktor:
               $ref: '#/components/schemas/Jumlah'
               description: Faktor konversi saat transaksi dicatat
@@ -1551,12 +1608,15 @@ components:
       allOf:
         - $ref: '#/components/schemas/TransaksiKepala'
         - type: object
-          required: [id, status, total, item, biaya]
+          required: [id, status, alasanBatal, total, item, biaya]
           properties:
             id: { $ref: '#/components/schemas/Id' }
             status:
               type: string
               enum: [AKTIF, BATAL]
+            alasanBatal:
+              type: [string, 'null']
+              description: null selama status AKTIF
             total:
               $ref: '#/components/schemas/Uang'
               description: Jumlah nilai seluruh baris

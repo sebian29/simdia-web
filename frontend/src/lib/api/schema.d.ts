@@ -133,6 +133,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/ganti-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mengganti password sendiri; wajibGantiPassword menjadi false
+         * @description Password lama yang salah dibalas 400 `VALIDASI` pada `errors.passwordLama`, bukan 401.
+         */
+        post: operations["gantiPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/publik/unit": {
         parameters: {
             query?: never;
@@ -415,7 +435,8 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /** Satu barang */
+        get: operations["ambilBarang"];
         put?: never;
         post?: never;
         delete?: never;
@@ -706,6 +727,8 @@ export interface components {
             peran: components["schemas"]["PeranUnit"][];
             /** @description Gabungan hak seluruh peran */
             hak: components["schemas"]["Hak"][];
+            /** @description true selama password awal belum diganti lewat `POST /api/auth/ganti-password` */
+            wajibGantiPassword: boolean;
         };
         LoginInput: {
             /** Format: email */
@@ -727,6 +750,10 @@ export interface components {
         ResetPasswordInput: {
             token: string;
             password: string;
+        };
+        GantiPasswordInput: {
+            passwordLama: string;
+            passwordBaru: string;
         };
         UnitRingkas: {
             id: components["schemas"]["Id"];
@@ -895,12 +922,23 @@ export interface components {
              *     dengan total biaya (biaya dikurangi potongan).
              */
             biayaDibagi?: components["schemas"]["UangBertanda"];
-            /** @description KOREKSI_TAMBAH: baris penyaluran asal, supaya memakai harga belinya */
+            /**
+             * @description KOREKSI_TAMBAH: baris penyaluran asal, supaya memakai harga belinya. Diambil dari alokasi baris itu,
+             *     lapisan termuda lebih dulu, hanya sisa yang belum dikembalikan oleh koreksi sebelumnya; koreksi
+             *     berikutnya melanjutkan. Nilai parsial = sisa nilai alokasi x qty / sisa qty, HALF_UP.
+             *     Melebihi sisa: 422 `KOREKSI_MELEBIHI`.
+             *     Tanpa asalItemId dan tanpa hargaSatuan: nilai penerimaan terakhir x qty / qty penerimaan itu, HALF_UP.
+             */
             asalItemId?: components["schemas"]["Id"];
         };
         TransaksiInput: components["schemas"]["TransaksiKepala"] & {
             item: components["schemas"]["TransaksiItemInput"][];
-            /** @description Kosong untuk jenis keluar */
+            /**
+             * @description Kosong untuk jenis keluar. Total biaya (biaya dikurangi potongan) dibagi ke baris sebanding
+             *     nilai harganya, dibulatkan HALF_UP ke sen, sisa pembulatan ke baris terakhir; bila semua nilai
+             *     harga 0, dibagi rata. Potongan tidak boleh membuat nilai baris mana pun negatif
+             *     (400 `VALIDASI`, `errors.biaya`).
+             */
             biaya: components["schemas"]["Biaya"][];
         };
         Alokasi: {
@@ -913,6 +951,9 @@ export interface components {
         };
         TransaksiItem: components["schemas"]["TransaksiItemInput"] & {
             id: components["schemas"]["Id"];
+            barangNama: string;
+            /** @description Satuan dari qtyDasar */
+            satuanDasar: string;
             /** @description Faktor konversi saat transaksi dicatat */
             faktor: components["schemas"]["Jumlah"];
             qtyDasar: components["schemas"]["Jumlah"];
@@ -929,6 +970,8 @@ export interface components {
             id: components["schemas"]["Id"];
             /** @enum {string} */
             status: "AKTIF" | "BATAL";
+            /** @description null selama status AKTIF */
+            alasanBatal: string | null;
             /** @description Jumlah nilai seluruh baris */
             total: components["schemas"]["Uang"];
             item: components["schemas"]["TransaksiItem"][];
@@ -1308,6 +1351,31 @@ export interface operations {
             400: components["responses"]["Galat400"];
             403: components["responses"]["Galat403"];
             422: components["responses"]["Galat422"];
+        };
+    };
+    gantiPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GantiPasswordInput"];
+            };
+        };
+        responses: {
+            /** @description Password diganti */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Galat400"];
+            401: components["responses"]["Galat401"];
+            403: components["responses"]["Galat403"];
         };
     };
     daftarUnitPublik: {
@@ -1832,6 +1900,31 @@ export interface operations {
             400: components["responses"]["Galat400"];
             401: components["responses"]["Galat401"];
             403: components["responses"]["Galat403"];
+        };
+    };
+    ambilBarang: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Barang */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Barang"];
+                };
+            };
+            401: components["responses"]["Galat401"];
+            403: components["responses"]["Galat403"];
+            404: components["responses"]["Galat404"];
         };
     };
     ubahBarang: {

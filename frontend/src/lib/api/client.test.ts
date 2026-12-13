@@ -67,6 +67,24 @@ test('server yang tidak terjangkau menjadi GalatApi berstatus 0', async () => {
 	expect(galat).toMatchObject({ status: 0, kode: 'TIDAK_TERHUBUNG' });
 });
 
+test('balasan 200 berisi HTML menjadi GalatApi', async () => {
+	server.use(
+		http.get(
+			'*/api/auth/saya',
+			() =>
+				new HttpResponse('<!doctype html><title>Portal</title>', {
+					headers: { 'Content-Type': 'text/html' }
+				})
+		)
+	);
+
+	const galat = await ambil(api.GET('/api/auth/saya')).catch((sebab) => sebab);
+
+	expect(galat).toBeInstanceOf(GalatApi);
+	expect(galat).toMatchObject({ status: 0, kode: 'BALASAN_TIDAK_SAH' });
+	expect(galat.cause).toBeInstanceOf(SyntaxError);
+});
+
 test('mengirim cookie sesi dan token XSRF dari cookie', async () => {
 	vi.stubGlobal('document', { cookie: 'a=1; XSRF-TOKEN=abc%3D; b=2' });
 	// Diperiksa di fetch: pencegat MSW tidak meneruskan `credentials` ke handler.
@@ -111,6 +129,7 @@ test('mock: sesi aktif membalas pengguna beserta haknya', async () => {
 		id: 'p-pimpinan',
 		nama: 'Contoh Pimpinan',
 		email: 'pimpinan@contoh.test',
+		wajibGantiPassword: false,
 		peran: [{ kode: 'PIMPINAN', unitId: 'u-dinas-a', unitNama: 'Dinas Contoh A' }],
 		hak: [
 			'unit:baca',

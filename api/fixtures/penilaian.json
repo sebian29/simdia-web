@@ -74,7 +74,7 @@
       { "id": "k1", "urutan": 2, "tanggal": "2026-01-03", "unitId": "A", "jenis": "KELUAR", "qty": "5.00" },
       { "id": "k2", "urutan": 3, "tanggal": "2026-01-02", "unitId": "A", "jenis": "KELUAR", "qty": "1.00" }
     ],
-    "galat": { "kode": "STOK_KURANG", "kejadianId": "k1" }
+    "galat": { "kode": "STOK_KURANG", "kejadianId": "k1", "unitId": "A", "tersedia": "4.00", "diminta": "5.00" }
   },
   {
     "nama": "pembulatan-setengah-ke-atas",
@@ -143,6 +143,90 @@
         { "lapisanId": "m1", "unitId": "A", "tanggalAsal": "2026-01-05", "qty": "10.00", "nilai": "520000.00" },
         { "lapisanId": "m2", "unitId": "A", "tanggalAsal": "2026-02-05", "qty": "10.00", "nilai": "550000.00" },
         { "lapisanId": "m3", "unitId": "A", "tanggalAsal": "2026-03-05", "qty": "2.00", "nilai": "110000.00" }
+      ]
+    }
+  },
+  {
+    "nama": "dua-transfer-dari-satu-lapisan",
+    "kejadian": [
+      { "id": "m1", "urutan": 1, "tanggal": "2026-01-05", "unitId": "A", "jenis": "MASUK", "qty": "3.00", "nilai": "100.00" },
+      { "id": "t1", "urutan": 2, "tanggal": "2026-02-05", "unitId": "A", "jenis": "TRANSFER", "qty": "1.00", "unitTujuanId": "B" },
+      { "id": "t2", "urutan": 3, "tanggal": "2026-03-05", "unitId": "A", "jenis": "TRANSFER", "qty": "2.00", "unitTujuanId": "B" },
+      { "id": "k1", "urutan": 4, "tanggal": "2026-04-05", "unitId": "B", "jenis": "KELUAR", "qty": "1.00" }
+    ],
+    "harapan": {
+      "alokasi": [
+        { "kejadianId": "t1", "lapisanId": "m1", "qty": "1.00", "nilai": "33.33" },
+        { "kejadianId": "t2", "lapisanId": "m1", "qty": "2.00", "nilai": "66.67" },
+        { "kejadianId": "k1", "lapisanId": "t1/m1", "qty": "1.00", "nilai": "33.33" }
+      ],
+      "sisa": [
+        { "lapisanId": "t2/m1", "unitId": "B", "tanggalAsal": "2026-01-05", "qty": "2.00", "nilai": "66.67" }
+      ]
+    }
+  },
+  {
+    "nama": "dua-koreksi-satu-penyaluran",
+    "kejadian": [
+      { "id": "m1", "urutan": 1, "tanggal": "2026-01-05", "unitId": "A", "jenis": "MASUK", "qty": "10.00", "nilai": "520000.00" },
+      { "id": "m2", "urutan": 2, "tanggal": "2026-02-05", "unitId": "A", "jenis": "MASUK", "qty": "10.00", "nilai": "550000.00" },
+      { "id": "k", "urutan": 3, "tanggal": "2026-03-05", "unitId": "A", "jenis": "KELUAR", "qty": "12.00" },
+      { "id": "c1", "urutan": 4, "tanggal": "2026-04-05", "unitId": "A", "jenis": "MASUK", "qty": "3.00", "asalKejadianId": "k" },
+      { "id": "c2", "urutan": 5, "tanggal": "2026-05-05", "unitId": "A", "jenis": "MASUK", "qty": "4.00", "asalKejadianId": "k" }
+    ],
+    "harapan": {
+      "alokasi": [
+        { "kejadianId": "k", "lapisanId": "m1", "qty": "10.00", "nilai": "520000.00" },
+        { "kejadianId": "k", "lapisanId": "m2", "qty": "2.00", "nilai": "110000.00" }
+      ],
+      "sisa": [
+        { "lapisanId": "m2", "unitId": "A", "tanggalAsal": "2026-02-05", "qty": "8.00", "nilai": "440000.00" },
+        { "lapisanId": "c1", "unitId": "A", "tanggalAsal": "2026-04-05", "qty": "3.00", "nilai": "162000.00" },
+        { "lapisanId": "c2", "unitId": "A", "tanggalAsal": "2026-05-05", "qty": "4.00", "nilai": "208000.00" }
+      ]
+    }
+  },
+  {
+    "nama": "koreksi-melebihi-penyaluran",
+    "kejadian": [
+      { "id": "m1", "urutan": 1, "tanggal": "2026-01-05", "unitId": "A", "jenis": "MASUK", "qty": "10.00", "nilai": "520000.00" },
+      { "id": "k", "urutan": 2, "tanggal": "2026-02-05", "unitId": "A", "jenis": "KELUAR", "qty": "5.00" },
+      { "id": "c1", "urutan": 3, "tanggal": "2026-03-05", "unitId": "A", "jenis": "MASUK", "qty": "3.00", "asalKejadianId": "k" },
+      { "id": "c2", "urutan": 4, "tanggal": "2026-04-05", "unitId": "A", "jenis": "MASUK", "qty": "3.00", "asalKejadianId": "k" }
+    ],
+    "galat": { "kode": "KOREKSI_MELEBIHI", "kejadianId": "c2" }
+  },
+  {
+    "nama": "pembulatan-koreksi-bertahap",
+    "kejadian": [
+      { "id": "m1", "urutan": 1, "tanggal": "2026-01-05", "unitId": "A", "jenis": "MASUK", "qty": "3.00", "nilai": "100.00" },
+      { "id": "k", "urutan": 2, "tanggal": "2026-02-05", "unitId": "A", "jenis": "KELUAR", "qty": "3.00" },
+      { "id": "c1", "urutan": 3, "tanggal": "2026-03-05", "unitId": "A", "jenis": "MASUK", "qty": "1.00", "asalKejadianId": "k" },
+      { "id": "c2", "urutan": 4, "tanggal": "2026-04-05", "unitId": "A", "jenis": "MASUK", "qty": "1.00", "asalKejadianId": "k" },
+      { "id": "c3", "urutan": 5, "tanggal": "2026-05-05", "unitId": "A", "jenis": "MASUK", "qty": "1.00", "asalKejadianId": "k" }
+    ],
+    "harapan": {
+      "alokasi": [
+        { "kejadianId": "k", "lapisanId": "m1", "qty": "3.00", "nilai": "100.00" }
+      ],
+      "sisa": [
+        { "lapisanId": "c1", "unitId": "A", "tanggalAsal": "2026-03-05", "qty": "1.00", "nilai": "33.33" },
+        { "lapisanId": "c2", "unitId": "A", "tanggalAsal": "2026-04-05", "qty": "1.00", "nilai": "33.34" },
+        { "lapisanId": "c3", "unitId": "A", "tanggalAsal": "2026-05-05", "qty": "1.00", "nilai": "33.33" }
+      ]
+    }
+  },
+  {
+    "nama": "harga-terakhir-tidak-habis-bagi",
+    "kejadian": [
+      { "id": "m1", "urutan": 1, "tanggal": "2026-01-05", "unitId": "A", "jenis": "MASUK", "qty": "3.00", "nilai": "100.00" },
+      { "id": "m2", "urutan": 2, "tanggal": "2026-02-05", "unitId": "A", "jenis": "MASUK", "qty": "2.00" }
+    ],
+    "harapan": {
+      "alokasi": [],
+      "sisa": [
+        { "lapisanId": "m1", "unitId": "A", "tanggalAsal": "2026-01-05", "qty": "3.00", "nilai": "100.00" },
+        { "lapisanId": "m2", "unitId": "A", "tanggalAsal": "2026-02-05", "qty": "2.00", "nilai": "66.67" }
       ]
     }
   }
