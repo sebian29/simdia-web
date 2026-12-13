@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { menuUntuk } from './menu';
+import { hakHalaman, menuUntuk } from './menu';
 
 test('menu hanya berisi yang diizinkan', () => {
 	expect(menuUntuk(['transaksi:baca']).map((m) => m.href)).toEqual(['/transaksi']);
@@ -22,4 +22,12 @@ test('tiap hak membuka menunya, dalam urutan menu', () => {
 	const semuaHakTerbalik = pasangan.map(([, hak]) => hak).reverse();
 
 	expect(menuUntuk(semuaHakTerbalik).map((m) => [m.href, m.hak])).toEqual(pasangan);
+});
+
+test('hak halaman berlaku untuk halaman menu dan turunannya', () => {
+	expect(hakHalaman('/pengguna')).toBe('pengguna:baca');
+	expect(hakHalaman('/pengguna/')).toBe('pengguna:baca');
+	expect(hakHalaman('/audit/1')).toBe('audit:baca');
+	expect(hakHalaman('/')).toBeUndefined();
+	expect(hakHalaman('/penggunaan')).toBeUndefined();
 });

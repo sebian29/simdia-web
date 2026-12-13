@@ -1,8 +1,10 @@
-import { http, HttpResponse, type JsonBodyType } from 'msw';
+import { http, HttpResponse } from 'msw';
 import type { components } from '#lib/api/schema.d.ts';
 import { cekEmail, cekNip, cekPassword, cekWajib } from '#lib/validasi.ts';
 import { db, type AkunMock } from '../db.ts';
-import { galat } from './galat.ts';
+import { akunSesi } from './akses.ts';
+import { catat } from './audit.ts';
+import { badan, galat, tidakSah } from './galat.ts';
 
 type Skema = components['schemas'];
 
@@ -21,9 +23,6 @@ const STATUS_DITOLAK = {
 	NONAKTIF: ['AKUN_NONAKTIF', 'Akun Anda dinonaktifkan']
 } as const;
 
-const akunSesi = () =>
-	db.data.pengguna.find((p) => p.id === db.data.sesiPenggunaId && p.status === 'AKTIF');
-
 const akunEmail = (email: string) =>
 	db.data.pengguna.find((p) => p.email.toLowerCase() === email.toLowerCase());
 
@@ -40,16 +39,6 @@ function saya(akun: AkunMock): Skema['Saya'] {
 		wajibGantiPassword: akun.wajibGantiPassword
 	};
 }
-
-/** Balasan 400 bila ada pemeriksaan yang gagal. */
-function tidakSah(periksa: Record<string, string | null>) {
-	const errors = Object.fromEntries(
-		Object.entries(periksa).filter((p): p is [string, string] => p[1] !== null)
-	);
-	if (Object.keys(errors).length) return galat(400, 'VALIDASI', 'Periksa kembali isian', errors);
-}
-
-const badan = async <T extends JsonBodyType>(request: Request) => (await request.json()) as T;
 
 const kosong = (status: 202 | 204) => new HttpResponse(null, { status });
 
@@ -76,20 +65,28 @@ export const auth = [
 		const { email, password } = await badan<Skema['LoginInput']>(request);
 		const akun = akunEmail(email);
 		if (!akun || akun.password !== password) {
+			// Teks yang diketik tidak disimpan: bisa saja password yang salah tempat.
+			catat('LOGIN_GAGAL', 'sesi', akun?.id ?? null, null, null, akun?.email ?? '(tidak dikenal)');
+			db.simpan();
 			return galat(401, 'KREDENSIAL_SALAH', 'Email atau password salah');
 		}
 		if (akun.status !== 'AKTIF') {
 			const [kode, pesan] = STATUS_DITOLAK[akun.status];
+			catat('LOGIN_GAGAL', 'sesi', akun.id, null, { kode }, akun.email);
+			db.simpan();
 			return galat(403, kode, pesan);
 		}
 
 		db.data.sesiPenggunaId = akun.id;
+		catat('LOGIN_BERHASIL', 'sesi', akun.id);
 		db.simpan();
 		return HttpResponse.json(saya(akun));
 	}),
 
 	http.post('*/api/auth/logout', () => {
-		if (!akunSesi()) return galat(401, 'BELUM_MASUK', 'Silakan masuk');
+		const akun = akunSesi();
+		if (!akun) return galat(401, 'BELUM_MASUK', 'Silakan masuk');
+		catat('LOGOUT', 'sesi', akun.id);
 		db.data.sesiPenggunaId = null;
 		db.simpan();
 		return kosong(204);
@@ -113,8 +110,9 @@ export const auth = [
 
 		// Email terdaftar dibalas sama, supaya keberadaannya tidak bocor.
 		if (!akunEmail(email)) {
+			const id = crypto.randomUUID();
 			db.data.pengguna.push({
-				id: crypto.randomUUID(),
+				id,
 				nama,
 				nip,
 				email,
@@ -125,6 +123,7 @@ export const auth = [
 				password,
 				wajibGantiPassword: false
 			});
+			catat('PENGGUNA_DIDAFTARKAN', 'pengguna', id, null, { status: 'MENUNGGU', unitId }, email);
 			db.simpan();
 		}
 		return kosong(202);
@@ -143,6 +142,7 @@ export const auth = [
 				penggunaId: akun.id,
 				berlakuSampai: Date.now() + MASA_TOKEN
 			});
+			catat('PASSWORD_RESET_DIMINTA', 'pengguna', akun.id, null, null, akun.email);
 			db.simpan();
 		}
 		return kosong(202);
@@ -170,6 +170,7 @@ export const auth = [
 		akun.wajibGantiPassword = false;
 		db.data.tokenReset = db.data.tokenReset.filter((t) => t.penggunaId !== akun.id);
 		if (db.data.sesiPenggunaId === akun.id) db.data.sesiPenggunaId = null;
+		catat('PASSWORD_DIRESET', 'pengguna', akun.id, null, null, akun.email);
 		db.simpan();
 		return kosong(204);
 	}),
@@ -189,6 +190,7 @@ export const auth = [
 
 		akun.password = passwordBaru;
 		akun.wajibGantiPassword = false;
+		catat('PASSWORD_DIGANTI', 'pengguna', akun.id);
 		db.simpan();
 		return kosong(204);
 	})

@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import { GalatApi } from '#lib/api/client.ts';
 	import { keluar, sesi } from '#lib/auth.svelte.ts';
-	import { menuUntuk } from '#lib/menu.ts';
+	import { hakHalaman, menuUntuk } from '#lib/menu.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -12,6 +12,7 @@
 	// Isi aplikasi baru dirender setelah sesi diketahui dan boleh dipakai.
 	let boleh = $derived(sesi.saya !== null && !sesi.saya.wajibGantiPassword);
 	let menu = $derived(menuUntuk(sesi.saya?.hak ?? []));
+	let hakWajib = $derived(hakHalaman(page.url.pathname));
 	let diperiksa = $state(false);
 	let galat = $state('');
 
@@ -104,7 +105,12 @@
 
 		<main id="isi" tabindex="-1">
 			{#if galat}<p role="alert">{galat}</p>{/if}
-			{@render children()}
+			{#if hakWajib && !sesi.punya(hakWajib)}
+				<h1>Akses ditolak</h1>
+				<p role="alert">Anda tidak berhak membuka halaman ini.</p>
+			{:else}
+				{@render children()}
+			{/if}
 		</main>
 	</div>
 {:else if galat}
@@ -157,17 +163,6 @@
 		font-weight: 700;
 		color: inherit;
 		text-decoration: none;
-	}
-
-	button {
-		min-height: 2.75rem;
-		padding: 0 1rem;
-		font: inherit;
-		color: inherit;
-		background: #ffffff;
-		border: 1px solid #595959;
-		border-radius: 4px;
-		cursor: pointer;
 	}
 
 	header button {

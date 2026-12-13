@@ -24,3 +24,43 @@ a {
 	outline: 3px solid #0b57d0;
 	outline-offset: 2px;
 }
+
+/* `:where` menjaga spesifisitas rendah, supaya tombol berwarna di tata letak tetap menang. */
+button {
+	min-height: 2.75rem;
+	padding: 0 1rem;
+	font: inherit;
+	color: inherit;
+	background: #ffffff;
+	border: 1px solid #595959;
+	border-radius: 4px;
+	cursor: pointer;
+}
+
+button:where(:hover:not(:disabled, [aria-disabled='true'])) {
+	background: #e6ecf7;
+}
+
+button:where(.utama) {
+	font-weight: 600;
+	color: #ffffff;
+	background: #0b3d91;
+	border-color: #0b3d91;
+}
+
+button:where(.utama:hover:not(:disabled)) {
+	background: #082c6b;
+}
+
+button:where(:disabled, [aria-disabled='true']) {
+	color: #1a1a1a;
+	background: #d9d9d9;
+	border-color: #595959;
+	cursor: not-allowed;
+}
+
+/* Wilayah live tetap ada agar isinya diumumkan; saat kosong tidak makan tempat. */
+[role='alert']:empty,
+[role='status']:empty {
+	margin: 0;
+}

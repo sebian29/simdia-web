@@ -1,0 +1,97 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+
+	type Props = {
+		judul: string;
+		terbuka: boolean;
+		/** Diminta menutup (Escape atau tombol Tutup); pemanggil yang mengubah `terbuka`. */
+		ontutup: () => void;
+		/** Hanya dirender selama terbuka, jadi isinya selalu mulai dari keadaan baru. */
+		children: Snippet;
+	};
+
+	let { judul, terbuka, ontutup, children }: Props = $props();
+
+	const id = $props.id();
+	let dialog: HTMLDialogElement;
+	let pembuka: HTMLElement | null = null;
+
+	$effect(() => {
+		if (terbuka && !dialog.open) {
+			pembuka = document.activeElement as HTMLElement | null;
+			dialog.showModal();
+			dialog.querySelector<HTMLElement>('.isi :is(input, select, textarea, button)')?.focus();
+		} else if (!terbuka && pembuka) {
+			dialog.close();
+			// Pembuka bisa sudah hilang, misalnya tombol di baris yang statusnya berubah.
+			(pembuka.isConnected ? pembuka : document.querySelector('main'))?.focus();
+			pembuka = null;
+		}
+	});
+
+	/** `showModal` masih membiarkan Tab keluar ke bilah browser, jadi fokus diputar sendiri. */
+	function putarFokus(event: KeyboardEvent) {
+		if (event.key !== 'Tab') return;
+		const fokus = dialog.querySelectorAll<HTMLElement>(
+			'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]'
+		);
+		const [asal, tujuan] = event.shiftKey
+			? [fokus[0], fokus[fokus.length - 1]]
+			: [fokus[fokus.length - 1], fokus[0]];
+		if (document.activeElement !== asal) return;
+		event.preventDefault();
+		tujuan.focus();
+	}
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<dialog
+	bind:this={dialog}
+	aria-labelledby="{id}-judul"
+	onkeydown={putarFokus}
+	oncancel={(event) => {
+		event.preventDefault();
+		ontutup();
+	}}
+	onclose={() => {
+		// Browser boleh menutup paksa setelah Escape berulang.
+		if (terbuka && !dialog.open) ontutup();
+	}}
+>
+	{#if terbuka}
+		<header>
+			<h2 id="{id}-judul">{judul}</h2>
+			<button type="button" onclick={ontutup}>Tutup</button>
+		</header>
+		<div class="isi">{@render children()}</div>
+	{/if}
+</dialog>
+
+<style>
+	dialog {
+		width: min(32rem, calc(100vw - 2rem));
+		max-height: calc(100vh - 2rem);
+		padding: 1rem;
+		color: inherit;
+		border: 1px solid #595959;
+		border-radius: 4px;
+		overflow-y: auto;
+	}
+
+	dialog::backdrop {
+		background: rgb(0 0 0 / 0.5);
+	}
+
+	header {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+
+	h2 {
+		margin: 0 0 1rem;
+		font-size: 1.25rem;
+		overflow-wrap: anywhere;
+	}
+</style>

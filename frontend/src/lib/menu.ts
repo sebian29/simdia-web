@@ -16,3 +16,8 @@ const MENU: MenuItem[] = [
 export function menuUntuk(hak: string[]): MenuItem[] {
 	return MENU.filter((item) => hak.includes(item.hak));
 }
+
+/** Hak yang diwajibkan halaman menu dan turunannya; undefined untuk halaman yang terbuka bagi semua. */
+export function hakHalaman(pathname: string): string | undefined {
+	return MENU.find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))?.hak;
+}

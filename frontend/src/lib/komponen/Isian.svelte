@@ -8,7 +8,8 @@
 		value: string;
 		galat?: string;
 		petunjuk?: string;
-		type?: 'text' | 'email' | 'password';
+		type?: 'text' | 'email' | 'password' | 'date';
+		opsional?: boolean;
 		autocomplete?: FullAutoFill;
 		inputmode?: HTMLInputAttributes['inputmode'];
 		/** Berisi `<option>`; bila ada, isian menjadi pilihan. */
@@ -22,6 +23,7 @@
 		galat,
 		petunjuk,
 		type = 'text',
+		opsional = false,
 		autocomplete,
 		inputmode,
 		children
@@ -40,7 +42,7 @@
 			{id}
 			{name}
 			bind:value
-			required
+			required={!opsional}
 			aria-invalid={galat ? 'true' : undefined}
 			aria-describedby={keterangan}
 		>
@@ -54,7 +56,7 @@
 			{value}
 			{autocomplete}
 			{inputmode}
-			required
+			required={!opsional}
 			oninput={(event) => (value = event.currentTarget.value)}
 			aria-invalid={galat ? 'true' : undefined}
 			aria-describedby={keterangan}
