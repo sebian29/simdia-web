@@ -1,0 +1,26 @@
+[
+  {
+    "nama": "sebanding-nilai",
+    "nilaiBaris": ["520000.00", "180000.00"],
+    "biaya": "35000.00",
+    "harapan": ["26000.00", "9000.00"]
+  },
+  {
+    "nama": "sisa-ke-baris-terakhir",
+    "nilaiBaris": ["100.00", "100.00", "100.00"],
+    "biaya": "100.00",
+    "harapan": ["33.33", "33.33", "33.34"]
+  },
+  {
+    "nama": "setengah-sen-ke-atas",
+    "nilaiBaris": ["100.00", "100.00"],
+    "biaya": "0.01",
+    "harapan": ["0.01", "0.00"]
+  },
+  {
+    "nama": "potongan-lebih-besar-dari-biaya",
+    "nilaiBaris": ["100.00", "100.00"],
+    "biaya": "-0.01",
+    "harapan": ["-0.01", "0.00"]
+  }
+]

@@ -1,0 +1,1789 @@
+openapi: 3.1.0
+info:
+  title: SIMDIA API
+  version: 1.0.0
+  description: |
+    Kontrak API Sistem Informasi Persediaan Barang Pakai Habis.
+    Frontend (MSW) dan backend (Spring Boot) sama-sama mengikuti berkas ini.
+
+    ## Bentuk data
+    - Uang, jumlah, dan faktor satuan dikirim sebagai **string desimal** dengan titik, tanpa pemisah ribuan.
+      Permintaan boleh memakai 0 sampai 2 angka di belakang titik; balasan selalu 2 angka (`"8333.33"`).
+      Pembulatan HALF_UP ke sen.
+    - Tanggal `YYYY-MM-DD`; waktu RFC 3339.
+    - Isian yang tidak ada di `required` dihilangkan dari balasan bila kosong, bukan dikirim `null`.
+      Isian bertipe `[..., 'null']` yang ada di `required` selalu dikirim.
+
+    ## Sesi dan CSRF
+    Sesi memakai cookie `SESSION` (HttpOnly, Secure, SameSite=Lax). Setiap `POST`, `PUT`, dan `PATCH`
+    wajib membawa header `X-XSRF-TOKEN` berisi nilai cookie `XSRF-TOKEN` (ambil lewat `GET /api/auth/csrf`).
+
+    ## Hak akses
+    `x-hak` pada operasi adalah daftar hak; cukup memiliki salah satunya. Cakupan unit: peran pada satu unit
+    berlaku untuk unit itu dan seluruh turunannya.
+    - Daftar hanya berisi data unit yang dicakup.
+    - Membaca satu objek di luar cakupan: 404 `TIDAK_DITEMUKAN`.
+    - Menulis ke unit di luar cakupan: 403 `TIDAK_BERHAK`.
+
+    ## Daftar berhalaman
+    Parameter `halaman` (mulai 1), `ukuran`, dan `cari`; balasan `{data, total}` dengan `total` = jumlah
+    seluruh baris yang cocok.
+
+    ## Galat
+    Semua galat memakai `application/problem+json` (RFC 9457) dengan `status`, `kode`, `detail` (kalimat
+    Bahasa Indonesia untuk pengguna), dan `errors` (peta jalur isian ke pesan, misalnya `item[0].qty`).
+
+    | Status | `kode` | Arti |
+    |---|---|---|
+    | 400 | `VALIDASI` | Isian tidak sah; rinciannya di `errors` |
+    | 401 | `BELUM_MASUK` | Tidak ada sesi |
+    | 401 | `KREDENSIAL_SALAH` | Email atau password salah (sama untuk email tak dikenal) |
+    | 403 | `TIDAK_BERHAK` | Hak atau cakupan unit tidak cukup |
+    | 403 | `CSRF_TIDAK_SAH` | Token CSRF hilang atau salah |
+    | 403 | `MENUNGGU_PERSETUJUAN` | Akun belum disetujui |
+    | 403 | `AKUN_DITOLAK` | Pendaftaran ditolak |
+    | 403 | `AKUN_NONAKTIF` | Akun dinonaktifkan |
+    | 404 | `TIDAK_DITEMUKAN` | Objek tidak ada atau di luar cakupan |
+    | 409 | `KODE_GANDA` | Kode sudah dipakai |
+    | 409 | `STOK_KURANG` | Stok menjadi minus; `detail` menyebut jumlah tersedia atau dokumen terdampak |
+    | 409 | `PERIODE_TERTUTUP` | Semester sudah ditutup |
+    | 409 | `SUDAH_BATAL` | Transaksi sudah dibatalkan |
+    | 409 | `STATUS_TIDAK_SESUAI` | Status objek tidak mengizinkan tindakan ini |
+    | 422 | `SIKLUS` | Induk berasal dari turunannya sendiri |
+    | 422 | `ADMIN_TERAKHIR` | Administrator aktif terakhir tidak boleh hilang |
+    | 422 | `SATUAN_TIDAK_DIKENAL` | Satuan tidak terdaftar pada barang |
+    | 422 | `SATUAN_DASAR_TERPAKAI` | Satuan dasar barang yang sudah bertransaksi tidak bisa diubah |
+    | 422 | `BIAYA_TIDAK_SAMA` | Jumlah pembagian manual tidak sama dengan total biaya |
+    | 422 | `OPNAME_BELUM_SAH` | Semester belum punya opname yang disahkan |
+    | 422 | `IMPOR_DITOLAK` | Seluruh impor ditolak; `errors` memuat `baris[n]` yang bermasalah |
+    | 422 | `TOKEN_TIDAK_SAH` | Tautan reset salah, sudah dipakai, atau kedaluwarsa |
+    | 429 | `TERLALU_BANYAK_PERCOBAAN` | Lebih dari 5 percobaan masuk gagal dalam 15 menit |
+
+servers:
+  - url: /
+
+security:
+  - sesi: []
+
+tags:
+  - name: auth
+  - name: publik
+  - name: pengguna
+  - name: peran
+  - name: unit
+  - name: kode-barang
+  - name: barang
+  - name: transaksi
+  - name: stok
+  - name: opname
+  - name: periode
+  - name: laporan
+  - name: audit
+
+paths:
+  /api/auth/csrf:
+    get:
+      tags: [auth]
+      operationId: ambilCsrf
+      summary: Memasang cookie XSRF-TOKEN
+      security: []
+      responses:
+        '204':
+          description: Cookie `XSRF-TOKEN` dipasang lewat `Set-Cookie`
+
+  /api/auth/register:
+    post:
+      tags: [auth]
+      operationId: daftar
+      summary: Mendaftar; akun berstatus MENUNGGU
+      description: |
+        Balasan sama walaupun email sudah terdaftar, supaya keberadaan email tidak bocor.
+        Password minimal 12 karakter, NIP 18 digit.
+      security:
+        - csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterInput' }
+      responses:
+        '202':
+          description: Pendaftaran diterima
+        '400': { $ref: '#/components/responses/Galat400' }
+        '403': { $ref: '#/components/responses/Galat403' }
+
+  /api/auth/login:
+    post:
+      tags: [auth]
+      operationId: masuk
+      summary: Masuk dan membuat sesi
+      description: Status akun (MENUNGGU, DITOLAK, NONAKTIF) hanya diungkapkan bila password benar.
+      security:
+        - csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginInput' }
+      responses:
+        '200':
+          description: Berhasil; cookie `SESSION` dipasang
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Saya' }
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '429': { $ref: '#/components/responses/Galat429' }
+
+  /api/auth/logout:
+    post:
+      tags: [auth]
+      operationId: keluar
+      summary: Menghapus sesi
+      security:
+        - sesi: []
+          csrf: []
+      responses:
+        '204':
+          description: Sesi dihapus
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+
+  /api/auth/saya:
+    get:
+      tags: [auth]
+      operationId: ambilSaya
+      summary: Pengguna yang sedang masuk beserta peran dan haknya
+      responses:
+        '200':
+          description: Pengguna aktif
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Saya' }
+        '401': { $ref: '#/components/responses/Galat401' }
+
+  /api/auth/lupa-password:
+    post:
+      tags: [auth]
+      operationId: lupaPassword
+      summary: Meminta tautan reset password
+      description: Selalu 202, baik email terdaftar maupun tidak. Tautan sekali pakai, berlaku 30 menit.
+      security:
+        - csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LupaPasswordInput' }
+      responses:
+        '202':
+          description: Permintaan diterima
+        '400': { $ref: '#/components/responses/Galat400' }
+        '403': { $ref: '#/components/responses/Galat403' }
+
+  /api/auth/reset-password:
+    post:
+      tags: [auth]
+      operationId: resetPassword
+      summary: Mengganti password dengan token; semua sesi lama dicabut
+      security:
+        - csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResetPasswordInput' }
+      responses:
+        '204':
+          description: Password diganti
+        '400': { $ref: '#/components/responses/Galat400' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '422': { $ref: '#/components/responses/Galat422' }
+
+  /api/publik/unit:
+    get:
+      tags: [publik]
+      operationId: daftarUnitPublik
+      summary: Unit aktif untuk formulir pendaftaran (tanpa login)
+      security: []
+      responses:
+        '200':
+          description: Hanya id dan nama
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/UnitRingkas' }
+
+  /api/pengguna:
+    get:
+      tags: [pengguna]
+      operationId: daftarPengguna
+      summary: Daftar pengguna
+      x-hak: ['pengguna:baca']
+      parameters:
+        - { $ref: '#/components/parameters/Halaman' }
+        - { $ref: '#/components/parameters/Ukuran' }
+        - { $ref: '#/components/parameters/Cari' }
+      responses:
+        '200':
+          description: Satu halaman pengguna
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HalamanPengguna' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+
+  /api/pengguna/{id}/setujui:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    post:
+      tags: [pengguna]
+      operationId: setujuiPengguna
+      summary: Menyetujui akun MENUNGGU dan menetapkan satu peran pada satu unit
+      x-hak: ['pengguna:kelola']
+      security:
+        - sesi: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetujuiInput' }
+      responses:
+        '200':
+          description: Akun menjadi AKTIF
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pengguna' }
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '404': { $ref: '#/components/responses/Galat404' }
+        '409': { $ref: '#/components/responses/Galat409' }
+
+  /api/pengguna/{id}/tolak:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    post:
+      tags: [pengguna]
+      operationId: tolakPengguna
+      summary: Menolak akun MENUNGGU
+      x-hak: ['pengguna:kelola']
+      security:
+        - sesi: []
+          csrf: []
+      responses:
+        '200':
+          description: Akun menjadi DITOLAK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pengguna' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '404': { $ref: '#/components/responses/Galat404' }
+        '409': { $ref: '#/components/responses/Galat409' }
+
+  /api/pengguna/{id}/nonaktifkan:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    post:
+      tags: [pengguna]
+      operationId: nonaktifkanPengguna
+      summary: Menonaktifkan akun dan mencabut sesinya
+      x-hak: ['pengguna:kelola']
+      security:
+        - sesi: []
+          csrf: []
+      responses:
+        '200':
+          description: Akun menjadi NONAKTIF
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pengguna' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '404': { $ref: '#/components/responses/Galat404' }
+        '409': { $ref: '#/components/responses/Galat409' }
+        '422': { $ref: '#/components/responses/Galat422' }
+
+  /api/pengguna/{id}/peran:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    put:
+      tags: [pengguna]
+      operationId: ubahPeranPengguna
+      summary: Mengganti seluruh peran seorang pengguna
+      x-hak: ['pengguna:kelola']
+      security:
+        - sesi: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PeranPenggunaInput' }
+      responses:
+        '200':
+          description: Peran diganti
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pengguna' }
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '404': { $ref: '#/components/responses/Galat404' }
+        '422': { $ref: '#/components/responses/Galat422' }
+
+  /api/peran:
+    get:
+      tags: [peran]
+      operationId: daftarPeran
+      summary: Daftar peran
+      x-hak: ['peran:kelola', 'pengguna:baca']
+      parameters:
+        - { $ref: '#/components/parameters/Halaman' }
+        - { $ref: '#/components/parameters/Ukuran' }
+        - { $ref: '#/components/parameters/Cari' }
+      responses:
+        '200':
+          description: Satu halaman peran
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HalamanPeran' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+    post:
+      tags: [peran]
+      operationId: buatPeran
+      summary: Menambah peran
+      x-hak: ['peran:kelola']
+      security:
+        - sesi: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PeranInput' }
+      responses:
+        '201':
+          description: Peran dibuat
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Peran' }
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '409': { $ref: '#/components/responses/Galat409' }
+
+  /api/peran/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    put:
+      tags: [peran]
+      operationId: ubahPeran
+      summary: Mengubah peran
+      x-hak: ['peran:kelola']
+      security:
+        - sesi: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PeranInput' }
+      responses:
+        '200':
+          description: Peran diubah
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Peran' }
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '404': { $ref: '#/components/responses/Galat404' }
+        '409': { $ref: '#/components/responses/Galat409' }
+        '422': { $ref: '#/components/responses/Galat422' }
+
+  /api/hak:
+    get:
+      tags: [peran]
+      operationId: daftarHak
+      summary: Semua hak yang bisa diberikan ke peran
+      x-hak: ['peran:kelola']
+      responses:
+        '200':
+          description: Daftar hak
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Hak' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+
+  /api/unit:
+    get:
+      tags: [unit]
+      operationId: daftarUnit
+      summary: Semua unit dalam cakupan, datar; pohon disusun dari parentId
+      x-hak: ['unit:baca']
+      responses:
+        '200':
+          description: Daftar unit tanpa halaman
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Unit' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+    post:
+      tags: [unit]
+      operationId: buatUnit
+      summary: Menambah unit
+      x-hak: ['unit:kelola']
+      security:
+        - sesi: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UnitInput' }
+      responses:
+        '201':
+          description: Unit dibuat
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Unit' }
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '409': { $ref: '#/components/responses/Galat409' }
+
+  /api/unit/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    patch:
+      tags: [unit]
+      operationId: ubahUnit
+      summary: Mengubah sebagian isian unit; isian yang tidak dikirim tidak berubah
+      x-hak: ['unit:kelola']
+      security:
+        - sesi: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UnitUbah' }
+      responses:
+        '200':
+          description: Unit diubah
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Unit' }
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '404': { $ref: '#/components/responses/Galat404' }
+        '409': { $ref: '#/components/responses/Galat409' }
+        '422': { $ref: '#/components/responses/Galat422' }
+
+  /api/kode-barang:
+    get:
+      tags: [kode-barang]
+      operationId: daftarKodeBarang
+      summary: Anak langsung dari satu simpul; tanpa parentId berarti simpul akar
+      x-hak: ['kodefikasi:baca']
+      parameters:
+        - name: parentId
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200':
+          description: Simpul anak, urut menurut kode
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/KodeBarang' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+    post:
+      tags: [kode-barang]
+      operationId: buatKodeBarang
+      summary: Menambah simpul; level dihitung server (level induk + 1)
+      x-hak: ['kodefikasi:kelola']
+      security:
+        - sesi: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/KodeBarangInput' }
+      responses:
+        '201':
+          description: Simpul dibuat
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KodeBarang' }
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '409': { $ref: '#/components/responses/Galat409' }
+
+  /api/kode-barang/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    patch:
+      tags: [kode-barang]
+      operationId: ubahKodeBarang
+      summary: Mengubah kode, nama, atau status aktif
+      x-hak: ['kodefikasi:kelola']
+      security:
+        - sesi: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/KodeBarangUbah' }
+      responses:
+        '200':
+          description: Simpul diubah
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KodeBarang' }
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '404': { $ref: '#/components/responses/Galat404' }
+        '409': { $ref: '#/components/responses/Galat409' }
+
+  /api/kode-barang/impor:
+    post:
+      tags: [kode-barang]
+      operationId: imporKodeBarang
+      summary: Impor massal; satu baris bermasalah membatalkan seluruh impor
+      x-hak: ['kodefikasi:kelola']
+      security:
+        - sesi: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [berkas]
+              properties:
+                berkas:
+                  type: string
+                  format: binary
+                  description: Berkas Excel (.xlsx)
+      responses:
+        '200':
+          description: Semua baris masuk
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HasilImpor' }
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '422': { $ref: '#/components/responses/Galat422' }
+
+  /api/barang:
+    get:
+      tags: [barang]
+      operationId: daftarBarang
+      summary: Daftar barang persediaan
+      x-hak: ['barang:baca']
+      parameters:
+        - { $ref: '#/components/parameters/Halaman' }
+        - { $ref: '#/components/parameters/Ukuran' }
+        - { $ref: '#/components/parameters/Cari' }
+      responses:
+        '200':
+          description: Satu halaman barang
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HalamanBarang' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+    post:
+      tags: [barang]
+      operationId: buatBarang
+      summary: Menambah barang di bawah simpul level 7 berawalan 1.1.7
+      x-hak: ['barang:kelola']
+      security:
+        - sesi: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BarangInput' }
+      responses:
+        '201':
+          description: Barang dibuat; kode dan nusp ditetapkan server
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Barang' }
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+
+  /api/barang/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    patch:
+      tags: [barang]
+      operationId: ubahBarang
+      summary: Mengubah nama, satuan dasar, atau konversi satuan
+      x-hak: ['barang:kelola']
+      security:
+        - sesi: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BarangUbah' }
+      responses:
+        '200':
+          description: Barang diubah
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Barang' }
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '404': { $ref: '#/components/responses/Galat404' }
+        '422': { $ref: '#/components/responses/Galat422' }
+
+  /api/transaksi:
+    get:
+      tags: [transaksi]
+      operationId: daftarTransaksi
+      summary: Daftar transaksi, termasuk yang batal
+      x-hak: ['transaksi:baca']
+      parameters:
+        - { $ref: '#/components/parameters/Halaman' }
+        - { $ref: '#/components/parameters/Ukuran' }
+        - { $ref: '#/components/parameters/Cari' }
+      responses:
+        '200':
+          description: Satu halaman transaksi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HalamanTransaksi' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+    post:
+      tags: [transaksi]
+      operationId: buatTransaksi
+      summary: Mencatat satu dokumen transaksi
+      description: |
+        `Idempotency-Key` unik per pengguna. Permintaan ulang dengan kunci yang sama tidak membuat
+        transaksi baru; balasannya transaksi yang sudah tercatat.
+      x-hak: ['transaksi:buat']
+      security:
+        - sesi: []
+          csrf: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 100 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TransaksiInput' }
+      responses:
+        '201':
+          description: Transaksi tercatat
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transaksi' }
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '409': { $ref: '#/components/responses/Galat409' }
+        '422': { $ref: '#/components/responses/Galat422' }
+
+  /api/transaksi/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    get:
+      tags: [transaksi]
+      operationId: ambilTransaksi
+      summary: Rincian transaksi beserta alokasi lapisan
+      x-hak: ['transaksi:baca']
+      responses:
+        '200':
+          description: Transaksi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transaksi' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '404': { $ref: '#/components/responses/Galat404' }
+
+  /api/transaksi/{id}/batalkan:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    post:
+      tags: [transaksi]
+      operationId: batalkanTransaksi
+      summary: Membatalkan dengan alasan; ditolak bila stok menjadi minus atau periode tertutup
+      x-hak: ['transaksi:batalkan']
+      security:
+        - sesi: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AlasanInput' }
+      responses:
+        '200':
+          description: Status menjadi BATAL
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transaksi' }
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '404': { $ref: '#/components/responses/Galat404' }
+        '409': { $ref: '#/components/responses/Galat409' }
+
+  /api/stok:
+    get:
+      tags: [stok]
+      operationId: daftarStok
+      summary: Sisa stok per unit dan barang pada suatu tanggal, beserta lapisan harganya
+      x-hak: ['transaksi:baca']
+      parameters:
+        - name: unitId
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/Id' }
+        - name: barangId
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/Id' }
+        - name: tanggal
+          in: query
+          required: false
+          description: Posisi stok pada akhir tanggal ini; tanpa isian berarti hari ini
+          schema: { type: string, format: date }
+        - { $ref: '#/components/parameters/Halaman' }
+        - { $ref: '#/components/parameters/Ukuran' }
+        - { $ref: '#/components/parameters/Cari' }
+      responses:
+        '200':
+          description: Hanya pasangan unit dan barang yang sisanya lebih dari nol
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HalamanStok' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+
+  /api/opname:
+    get:
+      tags: [opname]
+      operationId: daftarOpname
+      summary: Daftar stock opname
+      x-hak: ['opname:baca']
+      parameters:
+        - { $ref: '#/components/parameters/Halaman' }
+        - { $ref: '#/components/parameters/Ukuran' }
+        - { $ref: '#/components/parameters/Cari' }
+      responses:
+        '200':
+          description: Satu halaman opname
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HalamanOpname' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+    post:
+      tags: [opname]
+      operationId: buatOpname
+      summary: Membuat opname DRAF; qtyBuku diambil dari stok pada tanggal opname
+      x-hak: ['opname:kelola']
+      security:
+        - sesi: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OpnameInput' }
+      responses:
+        '201':
+          description: Opname dibuat
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Opname' }
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '409': { $ref: '#/components/responses/Galat409' }
+
+  /api/opname/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    get:
+      tags: [opname]
+      operationId: ambilOpname
+      summary: Rincian opname
+      x-hak: ['opname:baca']
+      responses:
+        '200':
+          description: Opname
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Opname' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '404': { $ref: '#/components/responses/Galat404' }
+
+  /api/opname/{id}/item:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    put:
+      tags: [opname]
+      operationId: isiFisikOpname
+      summary: Menyimpan hasil hitung fisik selama masih DRAF
+      x-hak: ['opname:kelola']
+      security:
+        - sesi: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OpnameFisikInput' }
+      responses:
+        '200':
+          description: Opname diperbarui
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Opname' }
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '404': { $ref: '#/components/responses/Galat404' }
+        '409': { $ref: '#/components/responses/Galat409' }
+
+  /api/opname/{id}/sahkan:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    post:
+      tags: [opname]
+      operationId: sahkanOpname
+      summary: Mengesahkan opname; selisih menjadi transaksi koreksi bertanggal opname
+      x-hak: ['opname:kelola']
+      security:
+        - sesi: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SahkanInput' }
+      responses:
+        '200':
+          description: Status menjadi SAH
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Opname' }
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '404': { $ref: '#/components/responses/Galat404' }
+        '409': { $ref: '#/components/responses/Galat409' }
+
+  /api/periode:
+    get:
+      tags: [periode]
+      operationId: daftarPeriode
+      summary: Status tiap semester per unit
+      x-hak: ['periode:kelola', 'opname:baca']
+      parameters:
+        - { $ref: '#/components/parameters/Halaman' }
+        - { $ref: '#/components/parameters/Ukuran' }
+        - { $ref: '#/components/parameters/Cari' }
+      responses:
+        '200':
+          description: Satu halaman periode
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HalamanPeriode' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+
+  /api/periode/tutup:
+    post:
+      tags: [periode]
+      operationId: tutupPeriode
+      summary: Menutup semester satu unit; syaratnya opname semester itu sudah SAH
+      x-hak: ['periode:kelola']
+      security:
+        - sesi: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PeriodeInput' }
+      responses:
+        '200':
+          description: Semester TERTUTUP
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Periode' }
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '409': { $ref: '#/components/responses/Galat409' }
+        '422': { $ref: '#/components/responses/Galat422' }
+
+  /api/periode/buka:
+    post:
+      tags: [periode]
+      operationId: bukaPeriode
+      summary: Membuka kembali semester dengan alasan
+      x-hak: ['periode:kelola']
+      security:
+        - sesi: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BukaPeriodeInput' }
+      responses:
+        '200':
+          description: Semester TERBUKA
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Periode' }
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '409': { $ref: '#/components/responses/Galat409' }
+
+  /api/laporan/{jenis}:
+    get:
+      tags: [laporan]
+      operationId: ambilLaporan
+      summary: Laporan persediaan sebagai tabel, PDF, atau Excel
+      description: |
+        Mencakup unit yang dipilih beserta turunannya. `barangId` wajib untuk `kartu-barang`
+        (tanpa itu: 400 `VALIDASI`). Format `pdf` dan `xlsx` memerlukan `laporan:ekspor`
+        dan tercatat di audit.
+      x-hak: ['laporan:baca', 'laporan:ekspor']
+      parameters:
+        - name: jenis
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/JenisLaporan' }
+        - name: unitId
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+        - name: barangId
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/Id' }
+        - name: dari
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: sampai
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [json, pdf, xlsx]
+            default: json
+      responses:
+        '200':
+          description: Isi sesuai `format`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TabelLaporan' }
+            application/pdf:
+              schema: { type: string, format: binary }
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '404': { $ref: '#/components/responses/Galat404' }
+
+  /api/audit:
+    get:
+      tags: [audit]
+      operationId: daftarAudit
+      summary: Audit log, terbaru lebih dulu
+      x-hak: ['audit:baca']
+      parameters:
+        - name: dari
+          in: query
+          required: false
+          schema: { type: string, format: date }
+        - name: sampai
+          in: query
+          required: false
+          description: Termasuk seluruh hari ini
+          schema: { type: string, format: date }
+        - name: pelaku
+          in: query
+          required: false
+          description: Sebagian teks pelaku, tanpa membedakan huruf besar
+          schema: { type: string }
+        - name: aksi
+          in: query
+          required: false
+          description: Kode aksi persis, misalnya PENGGUNA_DISETUJUI
+          schema: { type: string }
+        - { $ref: '#/components/parameters/Halaman' }
+        - { $ref: '#/components/parameters/Ukuran' }
+        - { $ref: '#/components/parameters/Cari' }
+      responses:
+        '200':
+          description: Satu halaman audit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HalamanAudit' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+
+components:
+  securitySchemes:
+    sesi:
+      type: apiKey
+      in: cookie
+      name: SESSION
+    csrf:
+      type: apiKey
+      in: header
+      name: X-XSRF-TOKEN
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    Halaman:
+      name: halaman
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, default: 1 }
+    Ukuran:
+      name: ukuran
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Cari:
+      name: cari
+      in: query
+      required: false
+      description: Sebagian teks, tanpa membedakan huruf besar
+      schema: { type: string }
+
+  responses:
+    Galat400:
+      description: Isian tidak sah
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Galat401:
+      description: Belum masuk atau kredensial salah
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Galat403:
+      description: Tidak berhak, CSRF tidak sah, atau akun tidak aktif
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Galat404:
+      description: Tidak ditemukan
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Galat409:
+      description: Bertentangan dengan keadaan data saat ini
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Galat422:
+      description: Melanggar aturan usaha
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Galat429:
+      description: Terlalu banyak percobaan
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    Id:
+      type: string
+      minLength: 1
+      description: UUID pada backend; mock memakai id pendek
+    Uang:
+      type: string
+      pattern: '^[0-9]{1,16}(\.[0-9]{1,2})?$'
+      description: Rupiah, tidak negatif, NUMERIC(18,2)
+    UangBertanda:
+      type: string
+      pattern: '^-?[0-9]{1,16}(\.[0-9]{1,2})?$'
+      description: Rupiah yang boleh negatif (potongan lebih besar daripada biaya)
+    Jumlah:
+      type: string
+      pattern: '^[0-9]{1,12}(\.[0-9]{1,2})?$'
+      description: Jumlah barang atau faktor satuan, tidak negatif, NUMERIC(14,2)
+    Nip:
+      type: string
+      pattern: '^[0-9]{18}$'
+
+    Problem:
+      type: object
+      required: [status, kode]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        kode: { type: string }
+        errors:
+          type: object
+          additionalProperties: { type: string }
+
+    Hak:
+      type: string
+      enum:
+        - 'pengguna:baca'
+        - 'pengguna:kelola'
+        - 'peran:kelola'
+        - 'unit:baca'
+        - 'unit:kelola'
+        - 'kodefikasi:baca'
+        - 'kodefikasi:kelola'
+        - 'barang:baca'
+        - 'barang:kelola'
+        - 'transaksi:baca'
+        - 'transaksi:buat'
+        - 'transaksi:batalkan'
+        - 'opname:baca'
+        - 'opname:kelola'
+        - 'periode:kelola'
+        - 'laporan:baca'
+        - 'laporan:ekspor'
+        - 'audit:baca'
+
+    PeranUnit:
+      type: object
+      required: [kode, unitId, unitNama]
+      properties:
+        kode: { type: string }
+        unitId: { $ref: '#/components/schemas/Id' }
+        unitNama: { type: string }
+
+    Saya:
+      type: object
+      required: [id, nama, email, peran, hak]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        nama: { type: string }
+        email: { type: string, format: email }
+        peran:
+          type: array
+          items: { $ref: '#/components/schemas/PeranUnit' }
+        hak:
+          type: array
+          description: Gabungan hak seluruh peran
+          items: { $ref: '#/components/schemas/Hak' }
+
+    LoginInput:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+    RegisterInput:
+      type: object
+      required: [nama, nip, email, unitId, password]
+      properties:
+        nama: { type: string, minLength: 1 }
+        nip: { $ref: '#/components/schemas/Nip' }
+        email: { type: string, format: email }
+        unitId: { $ref: '#/components/schemas/Id' }
+        password: { type: string, minLength: 12 }
+    LupaPasswordInput:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email }
+    ResetPasswordInput:
+      type: object
+      required: [token, password]
+      properties:
+        token: { type: string, minLength: 1 }
+        password: { type: string, minLength: 12 }
+
+    UnitRingkas:
+      type: object
+      required: [id, nama]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        nama: { type: string }
+
+    StatusPengguna:
+      type: string
+      enum: [MENUNGGU, AKTIF, DITOLAK, NONAKTIF]
+    Pengguna:
+      type: object
+      required: [id, nama, nip, email, unitId, unitNama, status, peran]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        nama: { type: string }
+        nip: { $ref: '#/components/schemas/Nip' }
+        email: { type: string, format: email }
+        unitId: { $ref: '#/components/schemas/Id' }
+        unitNama: { type: string }
+        status: { $ref: '#/components/schemas/StatusPengguna' }
+        peran:
+          type: array
+          items: { $ref: '#/components/schemas/PeranUnit' }
+    SetujuiInput:
+      type: object
+      required: [peran, unitId]
+      properties:
+        peran: { type: string, description: Kode peran }
+        unitId: { $ref: '#/components/schemas/Id' }
+    PeranPenggunaInput:
+      type: object
+      required: [peran]
+      properties:
+        peran:
+          type: array
+          items:
+            type: object
+            required: [kode, unitId]
+            properties:
+              kode: { type: string }
+              unitId: { $ref: '#/components/schemas/Id' }
+
+    Peran:
+      type: object
+      required: [id, kode, nama, hak]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        kode: { type: string }
+        nama: { type: string }
+        hak:
+          type: array
+          items: { $ref: '#/components/schemas/Hak' }
+    PeranInput:
+      type: object
+      required: [kode, nama, hak]
+      properties:
+        kode: { type: string, pattern: '^[A-Z][A-Z0-9_]*$' }
+        nama: { type: string, minLength: 1 }
+        hak:
+          type: array
+          items: { $ref: '#/components/schemas/Hak' }
+
+    JenisUnit:
+      type: string
+      enum: [PENGELOLA, PENGGUNA, KUASA_PENGGUNA, SUB_UNIT]
+    Pejabat:
+      type: object
+      required: [jabatan, nama, nip]
+      properties:
+        jabatan: { type: string }
+        nama: { type: string }
+        nip: { type: string }
+    Unit:
+      type: object
+      required: [id, parentId, jenis, kodeLokasi, nama, punyaGudang, pejabat, aktif]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        parentId: { type: [string, 'null'] }
+        jenis: { $ref: '#/components/schemas/JenisUnit' }
+        kodeLokasi: { type: string }
+        nama: { type: string }
+        punyaGudang: { type: boolean }
+        pejabat:
+          type: array
+          items: { $ref: '#/components/schemas/Pejabat' }
+        aktif: { type: boolean }
+    UnitInput:
+      type: object
+      required: [parentId, jenis, kodeLokasi, nama, punyaGudang, pejabat, aktif]
+      properties:
+        parentId: { type: [string, 'null'] }
+        jenis: { $ref: '#/components/schemas/JenisUnit' }
+        kodeLokasi: { type: string, minLength: 1 }
+        nama: { type: string, minLength: 1 }
+        punyaGudang: { type: boolean }
+        pejabat:
+          type: array
+          items: { $ref: '#/components/schemas/Pejabat' }
+        aktif: { type: boolean }
+    UnitUbah:
+      type: object
+      properties:
+        parentId: { type: [string, 'null'] }
+        jenis: { $ref: '#/components/schemas/JenisUnit' }
+        kodeLokasi: { type: string, minLength: 1 }
+        nama: { type: string, minLength: 1 }
+        punyaGudang: { type: boolean }
+        pejabat:
+          type: array
+          items: { $ref: '#/components/schemas/Pejabat' }
+        aktif: { type: boolean }
+
+    KodeBarang:
+      type: object
+      required: [id, parentId, level, kode, nama, aktif, punyaAnak]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        parentId: { type: [string, 'null'] }
+        level: { type: integer, minimum: 1, maximum: 7 }
+        kode: { type: string, description: 'Kode lengkap, misalnya 1.1.7.01' }
+        nama: { type: string }
+        aktif: { type: boolean }
+        punyaAnak: { type: boolean }
+    KodeBarangInput:
+      type: object
+      required: [parentId, kode, nama]
+      properties:
+        parentId: { type: [string, 'null'] }
+        kode: { type: string, minLength: 1 }
+        nama: { type: string, minLength: 1 }
+    KodeBarangUbah:
+      type: object
+      properties:
+        kode: { type: string, minLength: 1 }
+        nama: { type: string, minLength: 1 }
+        aktif: { type: boolean }
+    HasilImpor:
+      type: object
+      required: [jumlah]
+      properties:
+        jumlah: { type: integer, minimum: 0, description: Banyaknya simpul yang masuk }
+
+    Satuan:
+      type: object
+      required: [satuan, faktor]
+      properties:
+        satuan: { type: string, minLength: 1 }
+        faktor:
+          $ref: '#/components/schemas/Jumlah'
+          description: Isi dalam satuan dasar; harus lebih dari nol
+    Barang:
+      type: object
+      required: [id, kodeBarangId, kode, nusp, nama, satuanDasar, satuan]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        kodeBarangId: { $ref: '#/components/schemas/Id' }
+        kode: { type: string, description: Kode simpul kodefikasi }
+        nusp: { type: string, description: 'Nomor urut spesifikasi pendaftaran per kode, misalnya 0001' }
+        nama: { type: string }
+        satuanDasar: { type: string }
+        satuan:
+          type: array
+          description: Konversi tambahan; satuan dasar (faktor 1) tidak didaftarkan di sini
+          items: { $ref: '#/components/schemas/Satuan' }
+    BarangInput:
+      type: object
+      required: [kodeBarangId, nama, satuanDasar, satuan]
+      properties:
+        kodeBarangId: { $ref: '#/components/schemas/Id' }
+        nama: { type: string, minLength: 1 }
+        satuanDasar: { type: string, minLength: 1 }
+        satuan:
+          type: array
+          items: { $ref: '#/components/schemas/Satuan' }
+    BarangUbah:
+      type: object
+      properties:
+        nama: { type: string, minLength: 1 }
+        satuanDasar: { type: string, minLength: 1 }
+        satuan:
+          type: array
+          items: { $ref: '#/components/schemas/Satuan' }
+
+    JenisTransaksi:
+      type: string
+      enum:
+        - SALDO_AWAL
+        - PEMBELIAN
+        - HIBAH
+        - PENGALIHAN_STATUS
+        - KOREKSI_TAMBAH
+        - PENYALURAN
+        - TRANSFER
+        - RUSAK_USANG
+        - PENGHAPUSAN
+        - KOREKSI_KURANG
+    JenisBiaya:
+      type: string
+      description: POTONGAN dikirim positif dan dikurangkan dari total
+      enum: [ONGKOS_KIRIM, ADMIN, PAJAK, LAINNYA, POTONGAN]
+    Biaya:
+      type: object
+      required: [jenis, nilai]
+      properties:
+        jenis: { $ref: '#/components/schemas/JenisBiaya' }
+        nilai: { $ref: '#/components/schemas/Uang' }
+        keterangan: { type: string }
+
+    TransaksiKepala:
+      type: object
+      required: [jenis, tanggal, unitId, nomorDokumen]
+      properties:
+        jenis: { $ref: '#/components/schemas/JenisTransaksi' }
+        tanggal: { type: string, format: date }
+        unitId: { $ref: '#/components/schemas/Id' }
+        unitTujuanId:
+          $ref: '#/components/schemas/Id'
+          description: Wajib untuk TRANSFER; salah satu tujuan PENYALURAN
+        penerima: { type: string, description: Tujuan PENYALURAN berupa nama }
+        nomorDokumen: { type: string, minLength: 1 }
+        sumber: { type: string }
+        keterangan: { type: string }
+
+    TransaksiItemInput:
+      type: object
+      required: [barangId, satuan, qty]
+      properties:
+        barangId: { $ref: '#/components/schemas/Id' }
+        satuan: { type: string, description: Satuan dasar atau satuan konversi barang }
+        qty:
+          $ref: '#/components/schemas/Jumlah'
+          description: Dalam satuan yang dipilih; harus lebih dari nol
+        hargaSatuan:
+          $ref: '#/components/schemas/Uang'
+          description: |
+            Harga per satuan yang dipilih (per box bila satuan = box). Wajib untuk SALDO_AWAL, PEMBELIAN,
+            HIBAH, dan PENGALIHAN_STATUS; opsional untuk KOREKSI_TAMBAH; tidak dikirim untuk jenis keluar.
+        biayaDibagi:
+          $ref: '#/components/schemas/UangBertanda'
+          description: |
+            Hanya untuk pembagian manual. Bila dipakai, diisi pada semua baris dan jumlahnya harus sama
+            dengan total biaya (biaya dikurangi potongan).
+        asalItemId:
+          $ref: '#/components/schemas/Id'
+          description: 'KOREKSI_TAMBAH: baris penyaluran asal, supaya memakai harga belinya'
+
+    TransaksiInput:
+      allOf:
+        - $ref: '#/components/schemas/TransaksiKepala'
+        - type: object
+          required: [item, biaya]
+          properties:
+            item:
+              type: array
+              minItems: 1
+              items: { $ref: '#/components/schemas/TransaksiItemInput' }
+            biaya:
+              type: array
+              description: Kosong untuk jenis keluar
+              items: { $ref: '#/components/schemas/Biaya' }
+
+    Alokasi:
+      type: object
+      required: [lapisanDokumen, tanggalBeli, qtyDasar, nilai]
+      properties:
+        lapisanDokumen: { type: string, description: Nomor dokumen penerimaan asal lapisan }
+        tanggalBeli: { type: string, format: date }
+        qtyDasar: { $ref: '#/components/schemas/Jumlah' }
+        nilai: { $ref: '#/components/schemas/Uang' }
+
+    TransaksiItem:
+      allOf:
+        - $ref: '#/components/schemas/TransaksiItemInput'
+        - type: object
+          required: [id, faktor, qtyDasar, nilaiHarga, biayaDibagi, nilai, alokasi]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            faktor:
+              $ref: '#/components/schemas/Jumlah'
+              description: Faktor konversi saat transaksi dicatat
+            qtyDasar: { $ref: '#/components/schemas/Jumlah' }
+            nilaiHarga:
+              $ref: '#/components/schemas/Uang'
+              description: Masuk = qty x hargaSatuan; keluar = sama dengan nilai
+            biayaDibagi:
+              $ref: '#/components/schemas/UangBertanda'
+              description: '"0.00" untuk jenis keluar'
+            nilai:
+              $ref: '#/components/schemas/Uang'
+              description: Masuk = nilaiHarga + biayaDibagi; keluar = jumlah nilai alokasi
+            alokasi:
+              type: array
+              description: Lapisan yang diambil; kosong untuk jenis masuk
+              items: { $ref: '#/components/schemas/Alokasi' }
+
+    Transaksi:
+      allOf:
+        - $ref: '#/components/schemas/TransaksiKepala'
+        - type: object
+          required: [id, status, total, item, biaya]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            status:
+              type: string
+              enum: [AKTIF, BATAL]
+            total:
+              $ref: '#/components/schemas/Uang'
+              description: Jumlah nilai seluruh baris
+            item:
+              type: array
+              items: { $ref: '#/components/schemas/TransaksiItem' }
+            biaya:
+              type: array
+              items: { $ref: '#/components/schemas/Biaya' }
+
+    AlasanInput:
+      type: object
+      required: [alasan]
+      properties:
+        alasan: { type: string, minLength: 1 }
+
+    Stok:
+      type: object
+      required: [unitId, barangId, namaBarang, satuanDasar, qty, nilai, lapisan]
+      properties:
+        unitId: { $ref: '#/components/schemas/Id' }
+        barangId: { $ref: '#/components/schemas/Id' }
+        namaBarang: { type: string }
+        satuanDasar: { type: string }
+        qty: { $ref: '#/components/schemas/Jumlah' }
+        nilai: { $ref: '#/components/schemas/Uang' }
+        lapisan:
+          type: array
+          description: Sisa per lapisan, tertua lebih dulu
+          items: { $ref: '#/components/schemas/Alokasi' }
+
+    Semester:
+      type: integer
+      enum: [1, 2]
+      description: '1 = Januari-Juni, 2 = Juli-Desember'
+
+    OpnameItem:
+      type: object
+      required: [barangId, namaBarang, satuanDasar, qtyBuku, qtyFisik]
+      properties:
+        barangId: { $ref: '#/components/schemas/Id' }
+        namaBarang: { type: string }
+        satuanDasar: { type: string }
+        qtyBuku: { $ref: '#/components/schemas/Jumlah' }
+        qtyFisik:
+          type: [string, 'null']
+          pattern: '^[0-9]{1,12}(\.[0-9]{1,2})?$'
+          description: null selama belum dihitung
+    Opname:
+      type: object
+      required: [id, unitId, tahun, semester, tanggal, nomorBa, status, item]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        unitId: { $ref: '#/components/schemas/Id' }
+        tahun: { type: integer }
+        semester: { $ref: '#/components/schemas/Semester' }
+        tanggal: { type: string, format: date }
+        nomorBa: { type: [string, 'null'] }
+        status:
+          type: string
+          enum: [DRAF, SAH]
+        item:
+          type: array
+          items: { $ref: '#/components/schemas/OpnameItem' }
+    OpnameInput:
+      type: object
+      required: [unitId, tahun, semester, tanggal]
+      properties:
+        unitId: { $ref: '#/components/schemas/Id' }
+        tahun: { type: integer }
+        semester: { $ref: '#/components/schemas/Semester' }
+        tanggal: { type: string, format: date }
+    OpnameFisikInput:
+      type: object
+      required: [item]
+      properties:
+        item:
+          type: array
+          items:
+            type: object
+            required: [barangId, qtyFisik]
+            properties:
+              barangId: { $ref: '#/components/schemas/Id' }
+              qtyFisik:
+                type: [string, 'null']
+                pattern: '^[0-9]{1,12}(\.[0-9]{1,2})?$'
+    SahkanInput:
+      type: object
+      required: [nomorBa]
+      properties:
+        nomorBa: { type: string, minLength: 1 }
+
+    Periode:
+      type: object
+      required: [unitId, tahun, semester, status, ditutupPada]
+      properties:
+        unitId: { $ref: '#/components/schemas/Id' }
+        tahun: { type: integer }
+        semester: { $ref: '#/components/schemas/Semester' }
+        status:
+          type: string
+          enum: [TERBUKA, TERTUTUP]
+        ditutupPada: { type: [string, 'null'], format: date-time }
+    PeriodeInput:
+      type: object
+      required: [unitId, tahun, semester]
+      properties:
+        unitId: { $ref: '#/components/schemas/Id' }
+        tahun: { type: integer }
+        semester: { $ref: '#/components/schemas/Semester' }
+    BukaPeriodeInput:
+      type: object
+      required: [unitId, tahun, semester, alasan]
+      properties:
+        unitId: { $ref: '#/components/schemas/Id' }
+        tahun: { type: integer }
+        semester: { $ref: '#/components/schemas/Semester' }
+        alasan: { type: string, minLength: 1 }
+
+    JenisLaporan:
+      type: string
+      enum: [penerimaan, pengeluaran, penyaluran, kartu-barang, rusak-usang, persediaan, berita-acara-opname]
+    TabelLaporan:
+      type: object
+      required: [judul, kepala, kolom, baris, total, ttd]
+      properties:
+        judul: { type: string }
+        kepala:
+          type: object
+          description: Label ke isi, misalnya SKPD dan periode; urutan isian dipertahankan
+          additionalProperties: { type: string }
+        kolom:
+          type: array
+          items: { type: string }
+        baris:
+          type: array
+          description: Tiap baris sepanjang kolom
+          items:
+            type: array
+            items: { type: string }
+        total:
+          type: array
+          description: Baris total sepanjang kolom; kosong bila tidak ada total
+          items: { type: string }
+        ttd:
+          type: array
+          items: { $ref: '#/components/schemas/Pejabat' }
+
+    Audit:
+      type: object
+      required: [id, waktu, pelaku, aksi, objek, objekId, sebelum, sesudah, ip]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        waktu: { type: string, format: date-time }
+        pelaku: { type: string }
+        aksi: { type: string }
+        objek: { type: string }
+        objekId: { type: [string, 'null'] }
+        sebelum:
+          type: [object, 'null']
+          additionalProperties: true
+        sesudah:
+          type: [object, 'null']
+          additionalProperties: true
+        ip: { type: string }
+
+    HalamanPengguna:
+      type: object
+      required: [data, total]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Pengguna' }
+        total: { type: integer, minimum: 0 }
+    HalamanPeran:
+      type: object
+      required: [data, total]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Peran' }
+        total: { type: integer, minimum: 0 }
+    HalamanBarang:
+      type: object
+      required: [data, total]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Barang' }
+        total: { type: integer, minimum: 0 }
+    HalamanTransaksi:
+      type: object
+      required: [data, total]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Transaksi' }
+        total: { type: integer, minimum: 0 }
+    HalamanStok:
+      type: object
+      required: [data, total]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Stok' }
+        total: { type: integer, minimum: 0 }
+    HalamanOpname:
+      type: object
+      required: [data, total]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Opname' }
+        total: { type: integer, minimum: 0 }
+    HalamanPeriode:
+      type: object
+      required: [data, total]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Periode' }
+        total: { type: integer, minimum: 0 }
+    HalamanAudit:
+      type: object
+      required: [data, total]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Audit' }
+        total: { type: integer, minimum: 0 }

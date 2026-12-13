@@ -1,8 +1,10 @@
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+	// PUBLIC_MOCK diganti literal saat transform, sehingga chunk tiruan tidak ikut ditulis.
+	envPrefix: ['VITE_', 'PUBLIC_'],
 	plugins: [
 		sveltekit({
 			compilerOptions: {
@@ -12,5 +14,9 @@ export default defineConfig({
 			},
 			adapter: adapter({ fallback: 'index.html' })
 		})
-	]
+	],
+	test: {
+		// Tanpa ini Node memperingatkan saat pencegat MSW menyentuh localStorage.
+		execArgv: ['--no-experimental-webstorage']
+	}
 });
