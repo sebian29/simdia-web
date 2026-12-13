@@ -554,6 +554,8 @@ export interface paths {
          *     `HARGA_TIDAK_ADA` bila koreksi tambah kehilangan sumber harganya. Pembelian yang sudah terpakai
          *     boleh dibatalkan bila stok lain mencukupi; nilai dokumen sesudahnya dihitung ulang.
          *     `TRANSFER` cukup dengan hak di unit asal.
+         *
+         *     Transaksi ber-`opnameId` tidak bisa dibatalkan (422 `KOREKSI_OPNAME`); perbaiki lewat opname baru.
          */
         post: operations["batalkanTransaksi"];
         delete?: never;
@@ -593,8 +595,9 @@ export interface paths {
          * Membuat opname DRAF; qtyBuku diambil dari stok pada tanggal opname
          * @description `tanggal` harus di dalam semesternya dan tidak sesudah hari ini menurut Asia/Jakarta. Berisi semua barang
          *     yang pernah masuk atau keluar di unit itu (bukan turunannya) sampai tanggal opname, termasuk yang sisanya
-         *     nol, supaya kelebihan bisa dicatat. Satu DRAF per unit per semester (409 `STATUS_TIDAK_SESUAI`); sesudah
-         *     SAH boleh dibuat opname baru.
+         *     nol, supaya kelebihan bisa dicatat, ditambah barang yang baru bersisa sesudah tanggal opname sampai akhir
+         *     semester (`qtyBuku` nol). Opname baru menggantikan DRAF unit dan semester yang sama (draf itu dihapus);
+         *     opname SAH tetap tersimpan, dan yang dipakai menutup semester adalah SAH yang terbaru.
          */
         post: operations["buatOpname"];
         delete?: never;
@@ -636,6 +639,10 @@ export interface paths {
          * Menyimpan hasil hitung fisik selama masih DRAF
          * @description Barang yang tidak dikirim mempertahankan hitungannya. `qtyBuku` dan daftar barang diambil ulang dari stok
          *     setiap kali disimpan.
+         *
+         *     `asalItemId` hanya untuk baris berlebih: baris `PENYALURAN` aktif, barang dan unit sama, tidak sesudah
+         *     tanggal opname, jumlahnya tidak kurang dari kelebihan (400 `errors.item[n].asalItemId`). Untuk barang yang
+         *     dikirim, tanpa `asalItemId` berarti pilihan sebelumnya dihapus. Semester tertutup: 409 `PERIODE_TERTUTUP`.
          */
         put: operations["isiFisikOpname"];
         post?: never;
@@ -660,9 +667,10 @@ export interface paths {
          * Mengesahkan opname; selisih menjadi transaksi koreksi bertanggal opname
          * @description Semua barang harus sudah dihitung (400 `errors.item[n].qtyFisik`), dan `qtyBuku` harus masih sama dengan
          *     stok saat ini (409 `STATUS_TIDAK_SESUAI`; simpan ulang hitungannya). Kekurangan menjadi satu
-         *     `KOREKSI_KURANG`, kelebihan satu `KOREKSI_TAMBAH` tanpa harga (harga penerimaan terakhir), keduanya
-         *     bernomor `nomorBa`. Semuanya berhasil atau tidak ada yang tercatat. Opname SAH tidak bisa diubah
-         *     (409 `STATUS_TIDAK_SESUAI`).
+         *     `KOREKSI_KURANG`, kelebihan satu `KOREKSI_TAMBAH`, keduanya bernomor `nomorBa` dan membawa `opnameId`.
+         *     Kelebihan ber-`asalItemId` dinilai dengan harga beli penyaluran itu (422 `KOREKSI_MELEBIHI` bila sisanya
+         *     kurang), tanpa itu dengan harga penerimaan terakhir. Semuanya berhasil atau tidak ada yang tercatat.
+         *     Opname SAH tidak bisa diubah (409 `STATUS_TIDAK_SESUAI`).
          */
         post: operations["sahkanOpname"];
         delete?: never;
@@ -700,7 +708,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Menutup semester satu unit; syaratnya opname semester itu sudah SAH */
+        /**
+         * Menutup semester satu unit; syaratnya opname semester itu sudah SAH
+         * @description Hanya sesudah hari terakhir semester menurut Asia/Jakarta (422 `SEMESTER_BELUM_BERAKHIR`). Opname SAH
+         *     terbaru harus masih sesuai (422 `OPNAME_USANG`): setiap barang yang bersisa pada tanggal opname atau akhir
+         *     semester tercantum, dan stok buku pada tanggal opname sama dengan hitungan fisiknya.
+         */
         post: operations["tutupPeriode"];
         delete?: never;
         options?: never;
@@ -1059,6 +1072,8 @@ export interface components {
         };
         Transaksi: components["schemas"]["TransaksiKepala"] & {
             id: components["schemas"]["Id"];
+            /** @description Terisi bila dibuat oleh pengesahan opname; tidak bisa dikirim klien atau dibatalkan */
+            readonly opnameId?: components["schemas"]["Id"];
             /** @enum {string} */
             status: "AKTIF" | "BATAL";
             /** @description null selama status AKTIF */
@@ -1093,6 +1108,8 @@ export interface components {
             qtyBuku: components["schemas"]["Jumlah"];
             /** @description null selama belum dihitung */
             qtyFisik: string | null;
+            /** @description Baris penyaluran asal kelebihan */
+            asalItemId?: components["schemas"]["Id"];
         };
         Opname: {
             id: components["schemas"]["Id"];
@@ -1117,6 +1134,7 @@ export interface components {
             item: {
                 barangId: components["schemas"]["Id"];
                 qtyFisik: string | null;
+                asalItemId?: components["schemas"]["Id"];
             }[];
         };
         SahkanInput: {

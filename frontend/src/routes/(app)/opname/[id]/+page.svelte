@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { angkaAmbigu, dariSen, keDesimal, keSen, tulisJumlah } from '#lib/angka.ts';
+	import { angkaAmbigu, dariSen, keDesimal, keSen, rupiah, tulisJumlah } from '#lib/angka.ts';
 	import { ambil, api, GalatApi } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.d.ts';
 	import { sesi } from '#lib/auth.svelte.ts';
+	import { semuaBaris } from '#lib/daftar.svelte.ts';
 	import Dialog from '#lib/komponen/Dialog.svelte';
 	import Formulir from '#lib/komponen/Formulir.svelte';
 	import Isian from '#lib/komponen/Isian.svelte';
@@ -21,6 +22,9 @@
 	/** Teks isian fisik per barang. */
 	let fisik = $state<Record<string, string>>({});
 	let tersimpan = $state('');
+	/** Penyaluran asal yang dipilih untuk kelebihan, per barang. */
+	let asal = $state<Record<string, string>>({});
+	let penyaluran = $state.raw<Skema['Transaksi'][]>([]);
 	/** null bila dialog pengesahan tertutup. */
 	let nomorBa = $state<string | null>(null);
 
@@ -34,17 +38,28 @@
 		fisik = Object.fromEntries(
 			baru.item.map((i) => [i.barangId, i.qtyFisik === null ? '' : tulisJumlah(i.qtyFisik)])
 		);
+		asal = Object.fromEntries(baru.item.map((i) => [i.barangId, i.asalItemId ?? '']));
 	}
+
+	const ambilPenyaluran = async () => {
+		if (!sesi.punya('transaksi:baca')) return [];
+		const semua = await semuaBaris((query) =>
+			ambil(api.GET('/api/transaksi', { params: { query } }))
+		);
+		return semua.filter((t) => t.status === 'AKTIF' && t.jenis === 'PENYALURAN');
+	};
 
 	async function muat(id: string) {
 		galat = '';
 		try {
-			const [hasil, nama] = await Promise.all([
+			const [hasil, nama, keluar] = await Promise.all([
 				ambil(api.GET('/api/opname/{id}', { params: { path: { id } } })),
-				namaUnit(sesi.punya('unit:baca'))
+				namaUnit(sesi.punya('unit:baca')),
+				ambilPenyaluran()
 			]);
 			if (id !== page.params.id) return;
 			unit = nama;
+			penyaluran = keluar;
 			pakai(hasil);
 		} catch (sebab) {
 			if (!(sebab instanceof GalatApi)) throw sebab;
@@ -65,9 +80,33 @@
 		return desimal === null || desimal.startsWith('-') ? undefined : desimal;
 	}
 
+	function berlebih(i: OpnameItem): boolean {
+		const nilai = terbaca(fisik[i.barangId] ?? '');
+		return !!nilai && keSen(nilai) > keSen(i.qtyBuku);
+	}
+
+	/** Pilihan yang tersembunyi tidak ikut dikirim. */
+	const asalTerpilih = (i: OpnameItem) => (berlebih(i) ? (asal[i.barangId] ?? '') : '');
+
 	let belumDisimpan = $derived(
-		opname?.item.some((i) => terbaca(fisik[i.barangId] ?? '') !== i.qtyFisik) ?? false
+		opname?.item.some(
+			(i) =>
+				terbaca(fisik[i.barangId] ?? '') !== i.qtyFisik || asalTerpilih(i) !== (i.asalItemId ?? '')
+		) ?? false
 	);
+
+	const pilihanAsal = (i: OpnameItem) =>
+		penyaluran
+			.filter((t) => t.unitId === opname!.unitId && t.tanggal <= opname!.tanggal)
+			.flatMap((t) =>
+				t.item
+					.filter((x) => x.barangId === i.barangId)
+					.map((x) => ({
+						id: x.id,
+						nomor: t.nomorDokumen,
+						label: `${t.nomorDokumen}, ${t.tanggal}: ${tulisJumlah(x.qtyDasar)} ${x.satuanDasar}, ${rupiah(x.nilai)}`
+					}))
+			);
 
 	function selisih(i: OpnameItem): string {
 		const nilai = bisaIsi ? terbaca(fisik[i.barangId] ?? '') : i.qtyFisik;
@@ -97,7 +136,8 @@
 					body: {
 						item: opname!.item.map((i) => ({
 							barangId: i.barangId,
-							qtyFisik: terbaca(fisik[i.barangId] ?? '') ?? null
+							qtyFisik: terbaca(fisik[i.barangId] ?? '') ?? null,
+							asalItemId: asalTerpilih(i) || undefined
 						}))
 					}
 				})
@@ -183,7 +223,29 @@
 										{i.qtyFisik === null ? 'Belum dihitung' : tulisJumlah(i.qtyFisik)}
 									{/if}
 								</td>
-								<td>{selisih(i)}</td>
+								<td>
+									{selisih(i)}
+									{#if bisaIsi && berlebih(i) && pilihanAsal(i).length}
+										{@const salahAsal = errors[`item[${n}].asalItemId`]}
+										<select
+											aria-label="Asal kelebihan {i.barangNama}"
+											bind:value={asal[i.barangId]}
+											aria-invalid={salahAsal ? 'true' : undefined}
+											aria-describedby={salahAsal ? `salah-asal-${n}` : undefined}
+										>
+											<option value="">Harga penerimaan terakhir</option>
+											{#each pilihanAsal(i) as p (p.id)}
+												<option value={p.id}>{p.label}</option>
+											{/each}
+										</select>
+										{#if salahAsal}<p id="salah-asal-{n}" class="salah">{salahAsal}</p>{/if}
+									{:else if !bisaIsi && i.asalItemId}
+										{@const sumber = pilihanAsal(i).find((p) => p.id === i.asalItemId)}
+										<p class="sumber">
+											{sumber ? `Harga dari penyaluran ${sumber.nomor}` : 'Harga dari penyaluran asal'}
+										</p>
+									{/if}
+								</td>
 							</tr>
 						{/each}
 					</tbody>
@@ -289,6 +351,24 @@
 
 	tbody th {
 		font-weight: 400;
+	}
+
+	select {
+		display: block;
+		width: 100%;
+		max-width: 24rem;
+		min-height: 2.75rem;
+		margin-top: 0.25rem;
+		font: inherit;
+		color: inherit;
+		background: #ffffff;
+		border: 1px solid #595959;
+		border-radius: 4px;
+	}
+
+	.sumber {
+		margin: 0.25rem 0 0;
+		font-size: 0.875rem;
 	}
 
 	input {

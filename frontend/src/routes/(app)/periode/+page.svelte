@@ -8,7 +8,7 @@
 	import Formulir from '#lib/komponen/Formulir.svelte';
 	import Isian from '#lib/komponen/Isian.svelte';
 	import Tabel, { type Kolom } from '#lib/komponen/Tabel.svelte';
-	import { NAMA_SEMESTER, semesterDari, type Semester } from '#lib/periode.ts';
+	import { NAMA_SEMESTER, semesterBerakhirTerakhir, type Semester } from '#lib/periode.ts';
 	import { hariIni } from '#lib/transaksi.ts';
 	import { namaUnit } from '#lib/unit.ts';
 	import { cekWajib } from '#lib/validasi.ts';
@@ -16,11 +16,11 @@
 	type Skema = components['schemas'];
 	type Baris = Skema['Periode'] & { id: string };
 
-	const sekarang = semesterDari(hariIni());
+	const berakhir = semesterBerakhirTerakhir(hariIni());
 	let isi = $state({
 		unitId: '',
-		tahun: String(sekarang.tahun),
-		semester: String(sekarang.semester)
+		tahun: String(berakhir.tahun),
+		semester: String(berakhir.semester)
 	});
 	let unit = $state.raw<Skema['Unit'][]>([]);
 	let nama = $state.raw<(id: string) => string>((id) => id);
@@ -104,8 +104,8 @@
 
 <h1>Periode</h1>
 <p>
-	Semester ditutup per unit setelah stock opname semester itu disahkan. Selama tertutup, transaksi di
-	dalamnya tidak bisa ditambah, dibatalkan, atau berubah nilai.
+	Semester ditutup per unit sesudah berakhir dan stock opname semester itu disahkan. Selama
+	tertutup, transaksi di dalamnya tidak bisa ditambah, dibatalkan, atau berubah nilai.
 </p>
 
 {#if galat}

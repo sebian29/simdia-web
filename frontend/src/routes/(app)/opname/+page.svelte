@@ -94,6 +94,7 @@
 {#if sesi.punya('opname:kelola')}
 	<section class="baru" aria-labelledby="judul-baru">
 		<h2 id="judul-baru">Opname baru</h2>
+		<p>Draf untuk unit dan semester yang sama akan diganti.</p>
 		<Formulir
 			periksa={() => ({ unitId: cekWajib(isi.unitId), tanggal: cekWajib(isi.tanggal) })}
 			onkirim={buat}

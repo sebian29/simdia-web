@@ -1,12 +1,14 @@
 import { http, HttpResponse } from 'msw';
 import type { components } from '#lib/api/schema.d.ts';
-import { NAMA_SEMESTER } from '#lib/periode.ts';
+import { NAMA_SEMESTER, rentangSemester } from '#lib/periode.ts';
+import { hariIni } from '#lib/transaksi.ts';
 import { cekWajib } from '#lib/validasi.ts';
 import { db, type AkunMock } from '../db.ts';
 import { periodeUnit } from '../penjaga.ts';
 import { halamanDari, periksaHak, tidakBerhak, unitDiizinkan } from './akses.ts';
 import { catat } from './audit.ts';
 import { badan, galat, tidakSah } from './galat.ts';
+import { opnameUsang } from './opname.ts';
 
 type Skema = components['schemas'];
 type Periode = Skema['Periode'];
@@ -77,7 +79,15 @@ export const periode = [
 		if (lama?.status === 'TERTUTUP') {
 			return galat(409, 'STATUS_TIDAK_SESUAI', 'Semester ini sudah ditutup');
 		}
-		const sah = db.data.opname.some(
+		if (hariIni() <= rentangSemester(tahun, semester).sampai) {
+			return galat(
+				422,
+				'SEMESTER_BELUM_BERAKHIR',
+				`${NAMA_SEMESTER[semester]} ${tahun} baru bisa ditutup sesudah hari terakhirnya`
+			);
+		}
+		// Yang terbaru menggantikan opname sah sebelumnya.
+		const sah = db.data.opname.findLast(
 			(o) =>
 				o.unitId === unitId && o.tahun === tahun && o.semester === semester && o.status === 'SAH'
 		);
@@ -86,6 +96,16 @@ export const periode = [
 				422,
 				'OPNAME_BELUM_SAH',
 				`Stock opname ${NAMA_SEMESTER[semester]} ${tahun} unit ini belum disahkan`
+			);
+		}
+
+		const usang = opnameUsang(sah);
+		if (usang.length) {
+			return galat(
+				422,
+				'OPNAME_USANG',
+				`Opname ${sah.nomorBa} tanggal ${sah.tanggal} tidak lagi sesuai: ${usang.join('; ')}. ` +
+					'Buat dan sahkan opname baru untuk semester ini.'
 			);
 		}
 

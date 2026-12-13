@@ -3,6 +3,7 @@ import { ambil, api } from '../../lib/api/client.ts';
 import { db } from '../db.ts';
 import { server } from '../server.ts';
 import {
+	batal,
 	beli,
 	buatOpname,
 	hitungFisik,
@@ -10,6 +11,7 @@ import {
 	kirim,
 	opnameSah,
 	pindah,
+	pulpen,
 	sahkan,
 	salur,
 	sebagai
@@ -107,16 +109,19 @@ describe('membuat', () => {
 		expect(buku(tujuan)).toEqual({ 'b-pulpen': '2.00' });
 	});
 
-	test('hanya satu draf per unit per semester', async () => {
-		await buatOpname();
+	test('opname baru menggantikan draf unit dan semester yang sama, opname sah tetap ada', async () => {
+		await beli('BL-1', '2026-03-01', '10', '1000');
+		const sah = await opnameSah();
+		const draf = await buatOpname();
+		const semesterLain = await buatOpname({ semester: 2, tanggal: '2026-07-01' });
 
-		await expect(buatOpname()).rejects.toMatchObject({
-			status: 409,
-			kode: 'STATUS_TIDAK_SESUAI'
-		});
-		await expect(
-			buatOpname({ semester: 2, tanggal: '2026-07-01' })
-		).resolves.toMatchObject({ status: 'DRAF' });
+		const pengganti = await buatOpname({ tanggal: '2026-05-01' });
+
+		expect(db.data.opname.map((o) => o.id)).toEqual([sah.id, semesterLain.id, pengganti.id]);
+		await expect(satu(draf.id)).rejects.toMatchObject({ status: 404 });
+		expect(db.data.audit.filter((a) => a.aksi === 'OPNAME_DIGANTI')).toMatchObject([
+			{ objekId: draf.id }
+		]);
 	});
 });
 
@@ -261,5 +266,120 @@ describe('mengesahkan', () => {
 			nomorBa: 'BA-1',
 			item: [{ qtyBuku: '10.00', qtyFisik: '8.00' }]
 		});
+	});
+});
+
+describe('koreksi hasil opname', () => {
+	test('membawa opnameId dan tidak bisa dibatalkan', async () => {
+		await beli('BL-1', '2026-03-01', '10', '1000');
+		const sah = await opnameSah({}, { 'b-pulpen': '8' });
+		const koreksi = db.data.transaksi.at(-1)!;
+		const sebelum = structuredClone(db.data.transaksi);
+
+		expect(koreksi.opnameId).toBe(sah.id);
+		await expect(batal(koreksi.id)).rejects.toMatchObject({ status: 422, kode: 'KOREKSI_OPNAME' });
+		expect(db.data.transaksi).toEqual(sebelum);
+	});
+
+	test('asal opname tidak bisa dikirim klien', async () => {
+		const badan = isian('PEMBELIAN', 'BL-1', { item: [pulpen('1', { hargaSatuan: '1' })] });
+
+		const t = await kirim({ ...badan, opnameId: 'palsu' } as typeof badan);
+
+		expect(t.opnameId).toBeUndefined();
+		await expect(batal(t.id)).resolves.toMatchObject({ status: 'BATAL' });
+	});
+
+	test('penopang koreksi ditolak batal tanpa menyuruh membatalkan koreksinya', async () => {
+		const pembelian = await beli('BL-1', '2026-03-01', '10', '1000');
+		await opnameSah({}, { 'b-pulpen': '8' });
+
+		const galat = await batal(pembelian.id).catch((e) => e);
+
+		expect(galat).toMatchObject({ status: 409, kode: 'STOK_KURANG' });
+		expect(galat.message).toContain('Koreksi hasil stock opname tidak bisa dibatalkan');
+		expect(galat.message).not.toContain('Batalkan dokumen itu');
+	});
+});
+
+describe('asal kelebihan', () => {
+	/** Stok 15: 5 sisa pembelian 1000, 10 pembelian 1500; 5 sudah disalurkan. */
+	async function siapkan() {
+		await beli('BL-1', '2026-03-01', '10', '1000');
+		const salurkan = await salur('KL-1', '2026-03-02', '5');
+		await beli('BL-2', '2026-04-01', '10', '1500');
+		return salurkan.item[0].id;
+	}
+
+	const isiAsal = (id: string, qtyFisik: string | null, asalItemId?: string) =>
+		ambil(
+			api.PUT('/api/opname/{id}/item', {
+				params: { path: { id } },
+				body: { item: [{ barangId: 'b-pulpen', qtyFisik, asalItemId }] }
+			})
+		);
+
+	test('kelebihan berasal dinilai dengan harga beli penyaluran asalnya', async () => {
+		const asal = await siapkan();
+		const opname = await buatOpname();
+
+		await expect(isiAsal(opname.id, '17', asal)).resolves.toMatchObject({
+			item: [{ qtyFisik: '17.00', asalItemId: asal }]
+		});
+		await sahkan(opname.id);
+
+		expect(db.data.transaksi.at(-1)).toMatchObject({
+			jenis: 'KOREKSI_TAMBAH',
+			total: '2000.00',
+			item: [{ asalItemId: asal, qtyDasar: '2.00' }]
+		});
+	});
+
+	test('menyimpan tanpa asal menghapus pilihannya, lalu harga penerimaan terakhir dipakai', async () => {
+		const asal = await siapkan();
+		const opname = await buatOpname();
+		await isiAsal(opname.id, '17', asal);
+
+		const kini = await isiAsal(opname.id, '17');
+		await sahkan(opname.id);
+
+		expect(kini.item[0].asalItemId).toBeUndefined();
+		expect(db.data.transaksi.at(-1)).toMatchObject({ total: '3000.00' });
+	});
+
+	test('asal harus penyaluran barang dan unit itu, hanya untuk kelebihan, dan cukup banyak', async () => {
+		const asal = await siapkan();
+		const sesudah = await salur('KL-3', '2026-07-02', '1');
+		const opname = await buatOpname();
+		const ditolak = { status: 400, errors: { 'item[0].asalItemId': expect.any(String) } };
+
+		await expect(isiAsal(opname.id, '15', asal)).rejects.toMatchObject(ditolak);
+		await expect(isiAsal(opname.id, null, asal)).rejects.toMatchObject(ditolak);
+		await expect(isiAsal(opname.id, '17', 'tidak-ada')).rejects.toMatchObject(ditolak);
+		await expect(isiAsal(opname.id, '17', db.data.transaksi[0].item[0].id)).rejects.toMatchObject(
+			ditolak
+		);
+		await expect(isiAsal(opname.id, '17', sesudah.item[0].id)).rejects.toMatchObject(ditolak);
+		await expect(isiAsal(opname.id, '21', asal)).rejects.toMatchObject(ditolak);
+	});
+
+	test('melebihi yang belum dikembalikan ditolak saat disahkan dengan menyebut barang', async () => {
+		const asal = await siapkan();
+		await kirim(
+			isian('KOREKSI_TAMBAH', 'KT-1', {
+				tanggal: '2026-05-01',
+				item: [pulpen('4', { asalItemId: asal })]
+			})
+		);
+		const opname = await buatOpname();
+		await isiAsal(opname.id, '21', asal);
+		const sebelum = structuredClone(db.data.transaksi);
+
+		await expect(sahkan(opname.id)).rejects.toMatchObject({
+			status: 422,
+			kode: 'KOREKSI_MELEBIHI',
+			message: expect.stringContaining('Pulpen')
+		});
+		expect(db.data.transaksi).toEqual(sebelum);
 	});
 });

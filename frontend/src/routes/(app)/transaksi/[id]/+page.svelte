@@ -110,6 +110,16 @@
 		{/if}
 		<dt>Status</dt>
 		<dd>{t.status === 'AKTIF' ? 'Aktif' : 'Dibatalkan'}</dd>
+		{#if t.opnameId}
+			<dt>Asal</dt>
+			<dd>
+				{#if sesi.punya('opname:baca')}
+					<a href="/opname/{t.opnameId}">Koreksi hasil stock opname</a>
+				{:else}
+					Koreksi hasil stock opname
+				{/if}
+			</dd>
+		{/if}
 		{#if t.alasanBatal}
 			<dt>Alasan batal</dt>
 			<dd>{t.alasanBatal}</dd>
@@ -179,7 +189,7 @@
 
 	<p data-testid="total" class="total">Total {rupiah(t.total)}</p>
 
-	{#if t.status === 'AKTIF' && sesi.punya('transaksi:batalkan')}
+	{#if t.status === 'AKTIF' && !t.opnameId && sesi.punya('transaksi:batalkan')}
 		<button type="button" onclick={() => (alasan = '')}>Batalkan transaksi</button>
 	{/if}
 {/if}

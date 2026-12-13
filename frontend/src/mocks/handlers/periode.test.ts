@@ -8,8 +8,11 @@ import {
 	buatOpname,
 	buka,
 	hitungFisik,
+	isian,
+	kirim,
 	opnameSah,
 	pindah,
+	pulpen,
 	sahkan,
 	salur,
 	sebagai,
@@ -18,7 +21,7 @@ import {
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 beforeEach(() => {
-	vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-13T05:00:00Z') });
+	vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-05T05:00:00Z') });
 	db.reset();
 	sebagai('p-pengguna');
 });
@@ -39,7 +42,7 @@ async function tutupDenganOpname(unitId = 'u-dinas-a', semester: 1 | 2 = 1) {
 	await opnameSah({
 		unitId,
 		semester,
-		tanggal: semester === 1 ? '2026-06-30' : '2026-12-13'
+		tanggal: semester === 1 ? '2026-06-30' : '2026-12-31'
 	});
 	sebagai('p-pengelola');
 	await tutup(unitId, semester);
@@ -229,6 +232,143 @@ describe('semester tertutup tidak bisa berubah', () => {
 		sebagai('p-pengguna');
 
 		await expect(sahkan(draf.id)).rejects.toMatchObject(tertutup);
+		await expect(hitungFisik(draf.id, {})).rejects.toMatchObject(tertutup);
 		await expect(buatOpname({ tanggal: '2026-05-01' })).rejects.toMatchObject(tertutup);
+	});
+});
+
+describe('semester harus sudah berakhir', () => {
+	test('baru bisa ditutup sesudah hari terakhirnya lewat di Asia/Jakarta', async () => {
+		// 23.59 WIB tanggal 30 Juni.
+		vi.setSystemTime(new Date('2026-06-30T16:59:00Z'));
+		await opnameSah();
+		sebagai('p-pengelola');
+
+		await expect(tutup()).rejects.toMatchObject({ status: 422, kode: 'SEMESTER_BELUM_BERAKHIR' });
+		vi.setSystemTime(new Date('2026-06-30T17:00:00Z'));
+		await expect(tutup()).resolves.toMatchObject({ status: 'TERTUTUP' });
+	});
+});
+
+describe('opname sah harus masih sesuai saat menutup', () => {
+	const usang = (nama: string) => ({
+		status: 422,
+		kode: 'OPNAME_USANG',
+		message: expect.stringContaining(nama)
+	});
+	const map = (nomor: string, tanggal: string) =>
+		kirim(
+			isian('PEMBELIAN', nomor, {
+				tanggal,
+				item: [{ barangId: 'b-map', satuan: 'buah', qty: '3', hargaSatuan: '500' }]
+			})
+		);
+	const coba = async () => {
+		sebagai('p-pengelola');
+		try {
+			return await tutup();
+		} finally {
+			sebagai('p-pengguna');
+		}
+	};
+
+	test('stok buku per tanggal opname berubah: ditolak sampai opname baru disahkan', async () => {
+		await beli('BL-1', '2026-03-01', '10', '1000');
+		await opnameSah({}, { 'b-pulpen': '8' });
+		await salur('KL-1', '2026-04-01', '1');
+
+		await expect(coba()).rejects.toMatchObject(usang('Pulpen'));
+
+		await opnameSah({}, {}, 'BA-2');
+		await expect(coba()).resolves.toMatchObject({ status: 'TERTUTUP' });
+	});
+
+	test('barang yang baru ada sesudah opname dan bersisa di akhir semester harus tercantum', async () => {
+		await beli('BL-1', '2026-03-01', '10', '1000');
+		await opnameSah({ tanggal: '2026-03-31' });
+		await map('BL-2', '2026-05-01');
+
+		await expect(coba()).rejects.toMatchObject(usang('Map folder plastik'));
+
+		const baru = await buatOpname({ tanggal: '2026-03-31' });
+		expect(baru.item.map((i) => [i.barangNama, i.qtyBuku])).toEqual([
+			['Map folder plastik', '0.00'],
+			['Pulpen', '10.00']
+		]);
+		await hitungFisik(baru.id, { 'b-map': '0', 'b-pulpen': '10' });
+		await sahkan(baru.id);
+		await expect(coba()).resolves.toMatchObject({ status: 'TERTUTUP' });
+	});
+
+	test('barang bertanggal mundur yang bersisa di tanggal opname harus tercantum', async () => {
+		await opnameSah();
+		await map('BL-1', '2026-02-01');
+
+		await expect(coba()).rejects.toMatchObject(usang('Map folder plastik'));
+	});
+
+	test('mutasi sesudah tanggal opname tidak membuatnya usang', async () => {
+		await beli('BL-1', '2026-03-01', '10', '1000');
+		await opnameSah({ tanggal: '2026-03-31' });
+		await salur('KL-1', '2026-05-01', '10');
+
+		await expect(coba()).resolves.toMatchObject({ status: 'TERTUTUP' });
+	});
+
+	test('draf yang lebih baru tidak menghalangi, tetapi tidak bisa diisi sesudah ditutup', async () => {
+		await beli('BL-1', '2026-03-01', '10', '1000');
+		await opnameSah();
+		const draf = await buatOpname();
+
+		await expect(coba()).resolves.toMatchObject({ status: 'TERTUTUP' });
+		await expect(hitungFisik(draf.id, { 'b-pulpen': '9' })).rejects.toMatchObject(tertutup);
+	});
+});
+
+describe('pesan tidak menyebut unit di luar cakupan', () => {
+	const pesanTolak = async (janji: Promise<unknown>) => {
+		const galat = await janji.then(
+			() => null,
+			(e) => e
+		);
+		expect(galat).toMatchObject(tertutup);
+		return galat.message as string;
+	};
+
+	test('transfer ke, dan tanggal mundur yang menggeser, unit lain: kalimat umum', async () => {
+		await beli('BL-1', '2026-03-01', '10', '1000');
+		await pindah('TF-1', '2026-08-01', '4');
+		await tutupDenganOpname('u-dinas-b', 2);
+
+		for (const janji of [
+			() => pindah('TF-2', '2026-09-01', '1'),
+			() => beli('BL-0', '2026-02-01', '10', '2000')
+		]) {
+			const pesan = await pesanTolak(janji());
+			expect(pesan).not.toContain('Dinas Contoh B');
+			expect(pesan).toContain('unit lain');
+		}
+	});
+
+	test('yang di dalam cakupan lebih dulu disebut', async () => {
+		await beli('BL-1', '2026-03-01', '10', '1000');
+		await pindah('TF-1', '2026-08-01', '4');
+		await tutupDenganOpname('u-dinas-b', 2);
+		await tutupDenganOpname('u-dinas-a', 2);
+
+		const pesan = await pesanTolak(beli('BL-0', '2026-02-01', '10', '2000'));
+
+		expect(pesan).toContain('Dinas Contoh A');
+		expect(pesan).not.toContain('Dinas Contoh B');
+	});
+
+	test('pelaku yang mencakup kedua unit tetap diberi nama', async () => {
+		await beli('BL-1', '2026-03-01', '10', '1000');
+		await tutupDenganOpname('u-dinas-b', 2);
+		db.data.pengguna.find((p) => p.id === 'p-pengguna')!.peran[0].unitId = 'u-pemda';
+
+		await expect(pindah('TF-1', '2026-09-01', '1')).rejects.toMatchObject({
+			message: expect.stringContaining('Dinas Contoh B')
+		});
 	});
 });

@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
+// Semester hanya bisa ditutup sesudah berakhir, jadi "hari ini" harus tetap.
+test.beforeEach(({ page }) => page.clock.setFixedTime(new Date('2026-12-14T05:00:00Z')));
+
 async function masuk(page: Page, email = 'pengguna@contoh.test') {
 	await page.goto('/masuk');
 	await page.getByLabel('Email').fill(email);
@@ -50,7 +53,7 @@ async function beli(page: Page, nomor: string, tanggal: string, qty: string, har
 	await tercatat(page, nomor);
 }
 
-async function opname(page: Page, fisik: string, nomorBa: string) {
+async function opname(page: Page, fisik: string, nomorBa: string, asal?: RegExp) {
 	await menu(page, 'Stock opname');
 	await judul(page, 'Stock opname');
 	await page.getByLabel('Unit kerja').selectOption({ label: 'Dinas Contoh A' });
@@ -61,6 +64,11 @@ async function opname(page: Page, fisik: string, nomorBa: string) {
 	await judul(page, 'Stock opname Semester I 2026');
 
 	await page.getByLabel('Fisik Pulpen').fill(fisik);
+	if (asal) {
+		const pilihan = page.getByLabel('Asal kelebihan Pulpen');
+		const teks = await pilihan.getByRole('option', { name: asal }).textContent();
+		await pilihan.selectOption({ label: teks!.trim() });
+	}
 	await page.getByRole('button', { name: 'Simpan hasil hitung' }).click();
 	await expect(page.getByRole('status').filter({ hasText: 'Hasil hitung tersimpan' })).toBeVisible();
 	await page.getByRole('button', { name: 'Sahkan opname' }).click();
@@ -107,6 +115,32 @@ test('opname yang kurang 2 dari buku membuat koreksi kurang 2 setelah disahkan',
 	await expect(baris).toContainText('Koreksi kurang');
 	await baris.getByRole('link', { name: 'Rincian BA-001' }).click();
 	await expect(page.getByRole('main')).toContainText('Jumlah 2 pcs');
+	await expect(page.getByRole('main')).toContainText('Koreksi hasil stock opname');
+	await expect(page.getByRole('button', { name: 'Batalkan transaksi' })).toHaveCount(0);
+});
+
+test('kelebihan yang dipilih asalnya dinilai dengan harga beli aslinya', async ({ page }) => {
+	await masuk(page);
+	await beli(page, 'BELI-001', '2026-03-01', '10', '1000');
+	await catat(page, 'Penyaluran', 'KLR-001', '2026-03-02', '5');
+	await tercatat(page, 'KLR-001');
+	await beli(page, 'BELI-002', '2026-04-01', '10', '1500');
+
+	await opname(page, '17', 'BA-002', /KLR-001/);
+	await expect(page.getByRole('main')).toContainText('KLR-001');
+
+	await menu(page, 'Transaksi');
+	await page.getByRole('link', { name: 'Rincian BA-002' }).click();
+	await expect(page.getByTestId('total')).toHaveText('Total Rp2.000,00');
+});
+
+test('layar periode memilih semester terakhir yang sudah berakhir', async ({ page }) => {
+	await page.clock.setFixedTime(new Date('2027-02-10T05:00:00Z'));
+	await masuk(page, 'pengelola@contoh.test');
+	await menu(page, 'Periode');
+
+	await expect(page.getByLabel('Tahun')).toHaveValue('2026');
+	await expect(page.getByLabel('Semester', { exact: true })).toHaveValue('2');
 });
 
 test('tutup semester butuh opname sah, lalu transaksi di dalamnya ditolak', async ({ page }) => {
@@ -153,6 +187,8 @@ test('laporan persediaan menampilkan total yang seimbang, kepala, dan tanda tang
 	await tampilkan(page);
 
 	const tabel = page.getByRole('table', { name: 'Laporan Persediaan' });
+	// `allTextContents` tidak menunggu, jadi tunggu laporannya tampil dulu.
+	await expect(tabel).toBeVisible();
 	const kolom = await tabel.locator('thead th').allTextContents();
 	const total = await tabel.locator('tfoot tr > *').allTextContents();
 	const nilai = (nama: string) => sen(total[kolom.indexOf(nama)]);

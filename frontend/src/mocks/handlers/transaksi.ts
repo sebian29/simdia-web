@@ -117,7 +117,8 @@ function galatCatat(sebab: GalatPenilaian, calon: Transaksi[], baru: Transaksi) 
 	}
 	if (sebab.kode === 'KOREKSI_MELEBIHI') {
 		const pesan = 'Melebihi sisa penyaluran asal yang belum dikembalikan';
-		return galat(422, sebab.kode, sendiri ? pesan : `${pesan} pada ${dokumen}`, {
+		const rinci = `${item.barangNama}: ${pesan}`;
+		return galat(422, sebab.kode, sendiri ? rinci : `${rinci} pada ${dokumen}`, {
 			[`item[${baris}].qty`]: pesan
 		});
 	}
@@ -158,7 +159,10 @@ function galatBatal(terdampak: ReturnType<typeof dokumenTerdampak>) {
 				`${transaksi.nomorDokumen} (${item.barangNama}: ${alasan[sebab.kode]})`
 		)
 	);
-	const pesan = `Tidak bisa dibatalkan karena dokumen berikut terdampak: ${[...rincian].join(', ')}. Batalkan dokumen itu lebih dulu.`;
+	const saran = terdampak.some((t) => t.transaksi.opnameId)
+		? 'Koreksi hasil stock opname tidak bisa dibatalkan, jadi dokumen ini tetap dibutuhkan.'
+		: 'Batalkan dokumen itu lebih dulu.';
+	const pesan = `Tidak bisa dibatalkan karena dokumen berikut terdampak: ${[...rincian].join(', ')}. ${saran}`;
 	return terdampak.some((t) => t.sebab.kode === 'STOK_KURANG')
 		? galat(409, 'STOK_KURANG', pesan)
 		: galat(422, terdampak[0].sebab.kode, pesan);
@@ -384,7 +388,7 @@ export function susunCatatan(
 		const dokumen = susun(isi, akun, hak);
 		if (dokumen instanceof Response) return dokumen;
 		const tertutup = periodeDokumen(dokumen);
-		if (tertutup) return galatTertutup(tertutup);
+		if (tertutup.length) return galatTertutup(tertutup, akun);
 		calon.push(dokumen);
 		baru.push(dokumen);
 		for (const i of dokumen.item) barangIds.add(i.barangId);
@@ -397,7 +401,7 @@ export function susunCatatan(
 		}
 	}
 	const berubah = periodeBerubah(lama, calon, barangIds);
-	return berubah ? galatTertutup(berubah) : { calon, baru };
+	return berubah.length ? galatTertutup(berubah, akun) : { calon, baru };
 }
 
 /** Transfer juga terlihat oleh unit tujuan: baginya itu penerimaan internal. */
@@ -475,8 +479,12 @@ export const transaksi = [
 		if (lama.status === 'BATAL') {
 			return galat(409, 'SUDAH_BATAL', 'Transaksi sudah dibatalkan');
 		}
+		if (lama.opnameId) {
+			const pesan = 'Koreksi hasil stock opname tidak bisa dibatalkan. Buat opname baru untuk memperbaikinya.';
+			return galat(422, 'KOREKSI_OPNAME', pesan);
+		}
 		const tertutup = periodeDokumen(lama);
-		if (tertutup) return galatTertutup(tertutup);
+		if (tertutup.length) return galatTertutup(tertutup, akun);
 
 		const calon = structuredClone(db.data.transaksi);
 		const baru = calon.find((t) => t.id === lama.id)!;
@@ -486,7 +494,7 @@ export const transaksi = [
 		if (terdampak.length) return galatBatal(terdampak);
 		hitungUlang(calon, barangIds);
 		const berubah = periodeBerubah(db.data.transaksi, calon, barangIds);
-		if (berubah) return galatTertutup(berubah);
+		if (berubah.length) return galatTertutup(berubah, akun);
 
 		db.data.transaksi = calon;
 		catat('TRANSAKSI_DIBATALKAN', 'transaksi', baru.id, { ...lama }, { ...baru });

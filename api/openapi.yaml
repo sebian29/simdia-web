@@ -71,7 +71,11 @@ info:
     ini ditolak 409 `PERIODE_TERTUTUP`:
     - mencatat atau membatalkan transaksi bertanggal di dalamnya (termasuk `TRANSFER` ke unit itu);
     - mengubah nilai atau alokasi transaksi bertanggal di dalamnya, atau sisa lapisan unit itu di awal atau
-      akhir semester, lewat tanggal mundur, pembatalan, transfer, atau koreksi opname.
+      akhir semester, lewat tanggal mundur, pembatalan, transfer, atau koreksi opname;
+    - menyimpan hitung fisik atau mengesahkan opname bertanggal di dalamnya.
+
+    `detail` hanya menyebut unit yang dicakup pemanggil (`transaksi:baca` atau `opname:baca`), dan mendahulukan
+    semester tertutup di unit itu; bila tidak ada, kalimatnya umum.
 
     ## Daftar berhalaman
     Parameter `halaman` (mulai 1), `ukuran`, dan `cari`; balasan `{data, total}` dengan `total` = jumlah
@@ -107,6 +111,9 @@ info:
     | 422 | `SATUAN_DASAR_TERPAKAI` | Satuan dasar barang yang sudah bertransaksi tidak bisa diubah |
     | 422 | `BIAYA_TIDAK_SAMA` | Jumlah pembagian manual tidak sama dengan total biaya |
     | 422 | `OPNAME_BELUM_SAH` | Semester belum punya opname yang disahkan |
+    | 422 | `OPNAME_USANG` | Opname sah tidak lagi sesuai dengan stok; buat opname baru |
+    | 422 | `SEMESTER_BELUM_BERAKHIR` | Semester baru bisa ditutup sesudah hari terakhirnya |
+    | 422 | `KOREKSI_OPNAME` | Koreksi hasil stock opname tidak bisa dibatalkan |
     | 422 | `IMPOR_DITOLAK` | Seluruh impor ditolak; `errors` memuat `baris[n]` yang bermasalah |
     | 422 | `TOKEN_TIDAK_SAH` | Tautan reset salah, sudah dipakai, atau kedaluwarsa |
     | 429 | `TERLALU_BANYAK_PERCOBAAN` | Lebih dari 5 percobaan masuk gagal dalam 15 menit |
@@ -878,6 +885,8 @@ paths:
         `HARGA_TIDAK_ADA` bila koreksi tambah kehilangan sumber harganya. Pembelian yang sudah terpakai
         boleh dibatalkan bila stok lain mencukupi; nilai dokumen sesudahnya dihitung ulang.
         `TRANSFER` cukup dengan hak di unit asal.
+
+        Transaksi ber-`opnameId` tidak bisa dibatalkan (422 `KOREKSI_OPNAME`); perbaiki lewat opname baru.
       x-hak: ['transaksi:batalkan']
       security:
         - sesi: []
@@ -957,8 +966,9 @@ paths:
       description: |
         `tanggal` harus di dalam semesternya dan tidak sesudah hari ini menurut Asia/Jakarta. Berisi semua barang
         yang pernah masuk atau keluar di unit itu (bukan turunannya) sampai tanggal opname, termasuk yang sisanya
-        nol, supaya kelebihan bisa dicatat. Satu DRAF per unit per semester (409 `STATUS_TIDAK_SESUAI`); sesudah
-        SAH boleh dibuat opname baru.
+        nol, supaya kelebihan bisa dicatat, ditambah barang yang baru bersisa sesudah tanggal opname sampai akhir
+        semester (`qtyBuku` nol). Opname baru menggantikan DRAF unit dan semester yang sama (draf itu dihapus);
+        opname SAH tetap tersimpan, dan yang dipakai menutup semester adalah SAH yang terbaru.
       x-hak: ['opname:kelola']
       security:
         - sesi: []
@@ -1007,6 +1017,10 @@ paths:
       description: |
         Barang yang tidak dikirim mempertahankan hitungannya. `qtyBuku` dan daftar barang diambil ulang dari stok
         setiap kali disimpan.
+
+        `asalItemId` hanya untuk baris berlebih: baris `PENYALURAN` aktif, barang dan unit sama, tidak sesudah
+        tanggal opname, jumlahnya tidak kurang dari kelebihan (400 `errors.item[n].asalItemId`). Untuk barang yang
+        dikirim, tanpa `asalItemId` berarti pilihan sebelumnya dihapus. Semester tertutup: 409 `PERIODE_TERTUTUP`.
       x-hak: ['opname:kelola']
       security:
         - sesi: []
@@ -1038,9 +1052,10 @@ paths:
       description: |
         Semua barang harus sudah dihitung (400 `errors.item[n].qtyFisik`), dan `qtyBuku` harus masih sama dengan
         stok saat ini (409 `STATUS_TIDAK_SESUAI`; simpan ulang hitungannya). Kekurangan menjadi satu
-        `KOREKSI_KURANG`, kelebihan satu `KOREKSI_TAMBAH` tanpa harga (harga penerimaan terakhir), keduanya
-        bernomor `nomorBa`. Semuanya berhasil atau tidak ada yang tercatat. Opname SAH tidak bisa diubah
-        (409 `STATUS_TIDAK_SESUAI`).
+        `KOREKSI_KURANG`, kelebihan satu `KOREKSI_TAMBAH`, keduanya bernomor `nomorBa` dan membawa `opnameId`.
+        Kelebihan ber-`asalItemId` dinilai dengan harga beli penyaluran itu (422 `KOREKSI_MELEBIHI` bila sisanya
+        kurang), tanpa itu dengan harga penerimaan terakhir. Semuanya berhasil atau tidak ada yang tercatat.
+        Opname SAH tidak bisa diubah (409 `STATUS_TIDAK_SESUAI`).
       x-hak: ['opname:kelola']
       security:
         - sesi: []
@@ -1088,6 +1103,10 @@ paths:
       tags: [periode]
       operationId: tutupPeriode
       summary: Menutup semester satu unit; syaratnya opname semester itu sudah SAH
+      description: |
+        Hanya sesudah hari terakhir semester menurut Asia/Jakarta (422 `SEMESTER_BELUM_BERAKHIR`). Opname SAH
+        terbaru harus masih sesuai (422 `OPNAME_USANG`): setiap barang yang bersisa pada tanggal opname atau akhir
+        semester tercantum, dan stok buku pada tanggal opname sama dengan hitungan fisiknya.
       x-hak: ['periode:kelola']
       security:
         - sesi: []
@@ -1746,6 +1765,10 @@ components:
           required: [id, status, alasanBatal, total, item, biaya]
           properties:
             id: { $ref: '#/components/schemas/Id' }
+            opnameId:
+              $ref: '#/components/schemas/Id'
+              readOnly: true
+              description: Terisi bila dibuat oleh pengesahan opname; tidak bisa dikirim klien atau dibatalkan
             status:
               type: string
               enum: [AKTIF, BATAL]
@@ -1800,6 +1823,9 @@ components:
           type: [string, 'null']
           pattern: '^[0-9]{1,12}(\.[0-9]{1,2})?$'
           description: null selama belum dihitung
+        asalItemId:
+          $ref: '#/components/schemas/Id'
+          description: Baris penyaluran asal kelebihan
     Opname:
       type: object
       required: [id, unitId, tahun, semester, tanggal, nomorBa, status, item]
@@ -1838,6 +1864,7 @@ components:
               qtyFisik:
                 type: [string, 'null']
                 pattern: '^[0-9]{1,12}(\.[0-9]{1,2})?$'
+              asalItemId: { $ref: '#/components/schemas/Id' }
     SahkanInput:
       type: object
       required: [nomorBa]

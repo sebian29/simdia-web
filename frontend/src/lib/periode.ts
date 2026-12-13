@@ -33,3 +33,9 @@ export const tanggalPanjang = (tanggal: string) =>
 		year: 'numeric',
 		timeZone: 'UTC'
 	});
+
+/** Semester terakhir yang seluruh harinya sudah lewat; hanya itu yang bisa ditutup. */
+export function semesterBerakhirTerakhir(hariIni: string): { tahun: number; semester: Semester } {
+	const { tahun, semester } = semesterDari(hariIni);
+	return semester === 2 ? { tahun, semester: 1 } : { tahun: tahun - 1, semester: 2 };
+}

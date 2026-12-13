@@ -51,3 +51,10 @@ export function sisaLapisan(kejadian: Kejadian[], sampai: (tanggal: string) => b
 
 /** Id baris penerimaan asal; lapisan hasil transfer berbentuk "<transfer>/<asal>". */
 export const idAsal = (lapisanId: string) => lapisanId.split('/').at(-1)!;
+
+/** Jumlah stok satu barang di satu unit pada akhir `tanggal`, seperseratus. */
+export function qtyUnit(daftar: Transaksi[], barangId: string, unitId: string, tanggal: string) {
+	return sisaLapisan(kejadianBarang(daftar, barangId).kejadian, (t) => t <= tanggal)
+		.filter((s) => s.unitId === unitId)
+		.reduce((a, s) => a + s.qty, 0);
+}
