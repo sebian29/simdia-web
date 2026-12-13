@@ -90,6 +90,8 @@ Aturan:
    - Tanpa `nilai` dan tanpa asal: nilai penerimaan terakhir x qty / qty penerimaan itu, HALF_UP. Penerimaan terakhir = `MASUK` terbaru sebelum kejadian, menurut `(tanggal, urutan)`, yang punya `nilai` dan bukan `koreksi`. Bila tidak ada: `HARGA_TIDAK_ADA`.
 4. Pembagian biaya dokumen: sebanding nilai harga tiap baris; bila semua 0, dibagi rata. Tiap bagian dipotong ke sen ke arah nol (bukan HALF_UP), seluruh sisa ke baris terakhir yang nilainya bukan 0 (baris terakhir bila semua 0). Potongan tidak boleh membuat nilai baris negatif. Pembagian manual harus berjumlah tepat sama dengan total.
 
+Pembatalan transaksi ditolak bila tanpanya stok menjadi minus. Pengecualian: walaupun stok tidak minus, pembatalan juga ditolak bila membuat koreksi tambah kehilangan penyaluran asalnya (`KOREKSI_MELEBIHI`) atau sumber harganya (`HARGA_TIDAK_ADA`).
+
 `api/fixtures/penilaian.json` memuat kasus berikut, ditambah kasus untuk tiap aturan di atas:
 
 | Nama | Masukan | Harapan |

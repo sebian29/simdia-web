@@ -44,6 +44,16 @@ export const berbiaya = (jenis: JenisTransaksi) => adalahMasuk(jenis) && jenis !
 export const totalBiaya = (biaya: { jenis: JenisBiaya; nilai: number }[]) =>
 	biaya.reduce((jumlah, b) => jumlah + (b.jenis === 'POTONGAN' ? -b.nilai : b.nilai), 0);
 
+/** Batas akhir tanggal transaksi: hari ini menurut Asia/Jakarta, YYYY-MM-DD. */
+export const hariIni = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+
+/** Bagian manual harus setanda dengan biaya bersih, dan nol bila bersihnya nol. Keduanya sen. */
+export function salahTandaBagian(bagian: number, total: number): string | null {
+	if (!bagian || Math.sign(bagian) === Math.sign(total)) return null;
+	if (!total) return 'Harus nol karena biaya bersih nol';
+	return total > 0 ? 'Harus nol atau lebih' : 'Harus nol atau kurang';
+}
+
 /** Jumlah dalam satuan dasar, atau null bila tidak pas dua angka desimal. Keduanya seperseratus. */
 export function qtyDasar(qty: number, faktor: number): number | null {
 	const hasil = BigInt(qty) * BigInt(faktor);

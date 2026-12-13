@@ -89,6 +89,13 @@ export function uraiSatuan(
 	return bagian.join(' ');
 }
 
+/** Pesan bila titik diikuti tiga angka diawali 0 ("0.500": setengah atau lima ratus?), atau null. */
+export function angkaAmbigu(isian: string): string | null {
+	return /^-?0\d*\.\d{3}/.test(isian.trim())
+		? 'Angka ambigu: untuk desimal pakai koma (0,5), untuk ribuan jangan diawali 0 (500)'
+		: null;
+}
+
 /**
  * Isian pengguna menjadi desimal API, atau null bila bukan angka. Titik diikuti tiga angka adalah
  * pemisah ribuan ("1.500"); selain itu titik atau koma adalah desimal, paling banyak dua angka.
@@ -96,7 +103,7 @@ export function uraiSatuan(
 export function keDesimal(isian: string): string | null {
 	const teks = isian.trim();
 	const cocok =
-		/^(-?\d{1,3}(?:\.\d{3})+)(?:,(\d{1,2}))?$/.exec(teks) ??
+		/^(-?[1-9]\d{0,2}(?:\.\d{3})+)(?:,(\d{1,2}))?$/.exec(teks) ??
 		/^(-?\d+)(?:[.,](\d{1,2}))?$/.exec(teks);
 	if (!cocok) return null;
 	const [, bulat, pecahan = ''] = cocok;

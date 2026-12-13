@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ambil, api } from '../../lib/api/client.ts';
 import type { components } from '../../lib/api/schema.d.ts';
 import { db } from '../db.ts';
@@ -6,10 +6,15 @@ import { server } from '../server.ts';
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 beforeEach(() => {
+	// Tanggal transaksi dibatasi hari ini, jadi "hari ini" harus tetap. Hanya Date yang dipalsukan.
+	vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-13T05:00:00Z') });
 	db.reset();
 	sebagai('p-pengguna');
 });
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+	server.resetHandlers();
+	vi.useRealTimers();
+});
 afterAll(() => server.close());
 
 type Skema = components['schemas'];
@@ -189,9 +194,47 @@ describe('nilai', () => {
 		await expect(
 			kirim(isian('PEMBELIAN', 'BL-2', { item: [{ ...item[0], biayaDibagi: '35000' }, item[1]], biaya }))
 		).rejects.toMatchObject({ status: 400, errors: { 'item[1].biayaDibagi': expect.any(String) } });
-		const hasil = await kirim(manual('40000', '-5000'));
-		expect(hasil.item.map((i) => i.nilai)).toEqual(['560000.00', '175000.00']);
+		// Jumlahnya tepat, tetapi satu bagian berlawanan tanda dengan totalnya.
+		await expect(kirim(manual('40000', '-5000'))).rejects.toMatchObject({
+			status: 400,
+			errors: { 'item[1].biayaDibagi': expect.any(String) }
+		});
+		const hasil = await kirim(manual('35000', '0'));
+		expect(hasil.item.map((i) => i.nilai)).toEqual(['555000.00', '180000.00']);
 		expect(hasil.total).toBe('735000.00');
+	});
+
+	test('bagian manual bertanda sama dengan biaya bersih; bersih nol berarti semua nol', async () => {
+		const manual = (biaya: Input['biaya'], a: string, b: string) =>
+			isian('PEMBELIAN', 'BL-1', {
+				item: [
+					pulpen('1', { hargaSatuan: '1000', biayaDibagi: a }),
+					pulpen('1', { hargaSatuan: '1000', biayaDibagi: b })
+				],
+				biaya
+			});
+		const potongan: Input['biaya'] = [{ jenis: 'POTONGAN', nilai: '100' }];
+		const impas: Input['biaya'] = [
+			{ jenis: 'ADMIN', nilai: '100' },
+			{ jenis: 'POTONGAN', nilai: '100' }
+		];
+		const salah = (jalur: string) => ({ status: 400, errors: { [jalur]: expect.any(String) } });
+
+		await expect(kirim(manual([], '1000', '-1000'))).rejects.toMatchObject(
+			salah('item[0].biayaDibagi')
+		);
+		await expect(kirim(manual(impas, '-5', '5'))).rejects.toMatchObject(
+			salah('item[0].biayaDibagi')
+		);
+		await expect(kirim(manual(potongan, '-150', '50'))).rejects.toMatchObject(
+			salah('item[1].biayaDibagi')
+		);
+		belumAdaYangTersimpan();
+
+		await expect(kirim(manual(potongan, '-100', '0'))).resolves.toMatchObject({
+			total: '1900.00'
+		});
+		await expect(kirim(manual(impas, '0', '-0.00'))).resolves.toMatchObject({ total: '2000.00' });
 	});
 
 	test('potongan tidak boleh membuat nilai baris negatif', async () => {
@@ -500,6 +543,48 @@ describe('transfer', () => {
 			status: 403
 		});
 		expect(db.data.transaksi).toHaveLength(1);
+	});
+});
+
+describe('unit asal dan tanggal', () => {
+	const ditolak = (jalur: string) => ({ status: 400, errors: { [jalur]: expect.any(String) } });
+	const unit = (id: string) => db.data.unit.find((u) => u.id === id)!;
+
+	test('unit asal nonaktif, atau di bawah induk nonaktif, ditolak untuk semua jenis', async () => {
+		await beli('BL-1', '10', '1000', { unitId: 'u-kuasa-a' });
+
+		unit('u-kuasa-a').aktif = false;
+		await expect(beli('BL-2', '1', '1000', { unitId: 'u-kuasa-a' })).rejects.toMatchObject(
+			ditolak('unitId')
+		);
+		await expect(salur('KL-1', '1', { unitId: 'u-kuasa-a' })).rejects.toMatchObject(
+			ditolak('unitId')
+		);
+		await expect(pindah('TR-1', '1', { unitId: 'u-kuasa-a' })).rejects.toMatchObject(
+			ditolak('unitId')
+		);
+
+		// Peran di unit puncak tetap mencakup cabang di bawah induk nonaktif.
+		db.data.pengguna.find((p) => p.id === 'p-pengguna')!.peran[0].unitId = 'u-pemda';
+		unit('u-kuasa-a').aktif = true;
+		unit('u-dinas-a').aktif = false;
+		await expect(salur('KL-1', '1', { unitId: 'u-kuasa-a' })).rejects.toMatchObject(
+			ditolak('unitId')
+		);
+		expect(db.data.transaksi).toHaveLength(1);
+	});
+
+	test('tanggal sesudah hari ini menurut Asia/Jakarta ditolak', async () => {
+		// 01.00 tanggal 1 April di Jakarta, masih 31 Maret menurut UTC.
+		vi.setSystemTime(new Date('2026-03-31T18:00:00Z'));
+
+		await expect(beli('BL-2', '1', '1000', { tanggal: '2026-04-02' })).rejects.toMatchObject(
+			ditolak('tanggal')
+		);
+		belumAdaYangTersimpan();
+		await expect(beli('BL-1', '1', '1000', { tanggal: '2026-04-01' })).resolves.toMatchObject({
+			tanggal: '2026-04-01'
+		});
 	});
 });
 

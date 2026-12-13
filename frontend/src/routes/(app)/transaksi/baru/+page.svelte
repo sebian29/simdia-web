@@ -1,7 +1,15 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { bagiBiaya, dariSen, keDesimal, keSen, rupiah, tulisJumlah } from '#lib/angka.ts';
+	import {
+		angkaAmbigu,
+		bagiBiaya,
+		dariSen,
+		keDesimal,
+		keSen,
+		rupiah,
+		tulisJumlah
+	} from '#lib/angka.ts';
 	import { ambil, api, GalatApi } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.d.ts';
 	import { sesi } from '#lib/auth.svelte.ts';
@@ -13,13 +21,16 @@
 	import {
 		adalahMasuk,
 		berbiaya,
+		hariIni,
 		LABEL_JENIS,
 		nilaiHarga,
 		qtyDasar,
+		salahTandaBagian,
 		totalBiaya,
 		type JenisBiaya,
 		type JenisTransaksi
 	} from '#lib/transaksi.ts';
+	import { cabangAktif } from '#lib/pohon.ts';
 	import { cekWajib } from '#lib/validasi.ts';
 
 	type Skema = components['schemas'];
@@ -36,7 +47,7 @@
 
 	let jenis = $state<string>('PEMBELIAN');
 	let kepala = $state({
-		tanggal: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }),
+		tanggal: hariIni(),
 		unitId: '',
 		unitTujuanId: '',
 		penerima: '',
@@ -87,7 +98,7 @@
 				ambil(api.GET('/api/publik/unit')),
 				semuaBaris((query) => ambil(api.GET('/api/barang', { params: { query } })))
 			]);
-			unit = semuaUnit.filter((u) => u.aktif);
+			unit = cabangAktif(semuaUnit);
 			tujuan = publik;
 			daftarBarang = barang;
 			const sendiri = sesi.saya?.peran[0]?.unitId;
@@ -130,6 +141,8 @@
 		return desimal === null ? null : keSen(desimal);
 	};
 	const aman = (n: number) => (Number.isSafeInteger(n) ? n : null);
+	/** Bagian manual yang kosong, termasuk hanya spasi, berarti nol; dipakai periksa dan kiriman. */
+	const bagianIsian = (b: IsianBaris) => b.bagian.trim() || '0';
 
 	const faktor = (b: IsianBaris) => {
 		const barang = daftarBarang.find((x) => x.id === b.barangId);
@@ -158,7 +171,7 @@
 		const lengkap = harga.every((h) => h !== null);
 		let bagian: (number | null)[];
 		if (!denganBiaya) bagian = baris.map(() => 0);
-		else if (manual) bagian = baris.map((b) => (b.bagian.trim() ? angka(b.bagian) : 0));
+		else if (manual) bagian = baris.map((b) => angka(bagianIsian(b)));
 		else if (lengkap && totalBiayaDokumen !== null && aman(harga.reduce((a, b) => a! + b!, 0)!) !== null) {
 			bagian = bagiBiaya(harga as number[], totalBiayaDokumen);
 		} else bagian = baris.map(() => null);
@@ -214,24 +227,29 @@
 			const hargaDiisi = masuk && !(koreksi && b.asalItemId) && !!b.harga.trim();
 			errors[jalur('barangId')] = b.barangId ? null : 'Pilih barang';
 			errors[jalur('qty')] =
-				qty === null || qty <= 0
+				angkaAmbigu(b.qty) ??
+				(qty === null || qty <= 0
 					? 'Angka lebih dari nol, paling banyak dua desimal'
 					: b.barangId && hitungan.baris[i].qtyDasar === null
 						? 'Jumlah dalam satuan dasar harus paling banyak dua angka desimal'
-						: null;
+						: null);
 			errors[jalur('hargaSatuan')] =
 				(hargaWajib && !b.harga.trim()) || (hargaDiisi && !tidakNegatif(b.harga))
-					? 'Isi harga, angka nol atau lebih'
+					? (angkaAmbigu(b.harga) ?? 'Isi harga, angka nol atau lebih')
 					: null;
-			errors[jalur('biayaDibagi')] =
-				denganBiaya && manual && b.bagian.trim() && angka(b.bagian) === null
-					? 'Bukan angka'
-					: null;
+			if (denganBiaya && manual) {
+				const bagian = angka(bagianIsian(b));
+				errors[jalur('biayaDibagi')] =
+					angkaAmbigu(b.bagian) ??
+					(bagian === null ? 'Bukan angka' : salahTandaBagian(bagian, hitungan.biaya ?? 0));
+			}
 		});
 		if (denganBiaya) {
 			for (const j of jenisBiaya()) {
 				errors[`biaya.${j}`] =
-					biaya[j].trim() && !tidakNegatif(biaya[j]) ? 'Angka nol atau lebih' : null;
+					biaya[j].trim() && !tidakNegatif(biaya[j])
+						? (angkaAmbigu(biaya[j]) ?? 'Angka nol atau lebih')
+						: null;
 			}
 			errors.biaya =
 				manual && hitungan.sisa !== 0
@@ -261,7 +279,7 @@
 					satuan: b.satuan,
 					qty: keDesimal(b.qty)!,
 					...(masuk && !asal && b.harga.trim() ? { hargaSatuan: keDesimal(b.harga)! } : {}),
-					...(denganBiaya && manual ? { biayaDibagi: keDesimal(b.bagian || '0')! } : {}),
+					...(denganBiaya && manual ? { biayaDibagi: keDesimal(bagianIsian(b))! } : {}),
 					...(asal ? { asalItemId: asal } : {})
 				};
 			}),
@@ -316,6 +334,7 @@
 							label="Tanggal"
 							name="tanggal"
 							type="date"
+							max={hariIni()}
 							bind:value={kepala.tanggal}
 							galat={errors.tanggal}
 						/>

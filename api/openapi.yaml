@@ -803,6 +803,9 @@ paths:
         tercatat) yang tidak bisa dihitung, tidak ada yang tersimpan. Transaksi bertanggal mundur mengubah
         nilai dan alokasi dokumen sesudahnya.
 
+        - `unitId` (unit asal) harus aktif beserta semua induknya, juga bila hak datang dari peran di atasnya
+          (400 `VALIDASI`, `errors.unitId`).
+        - `tanggal` tidak boleh sesudah hari ini menurut Asia/Jakarta (400 `VALIDASI`, `errors.tanggal`).
         - `TRANSFER` cukup dengan hak di unit asal; unit tujuan harus aktif dan berbeda, dan ikut melihat
           transaksinya. `PENYALURAN` wajib punya `penerima` atau `unitTujuanId`.
         - `biaya` hanya untuk `SALDO_AWAL`, `PEMBELIAN`, `HIBAH`, dan `PENGALIHAN_STATUS`.
@@ -1631,7 +1634,9 @@ components:
           $ref: '#/components/schemas/UangBertanda'
           description: |
             Hanya untuk pembagian manual. Bila dipakai, diisi pada semua baris dan jumlahnya harus sama
-            dengan total biaya (biaya dikurangi potongan).
+            dengan total biaya bersih (biaya dikurangi potongan); jika tidak, 422 `BIAYA_TIDAK_SAMA`.
+            Tiap bagian setanda dengan total bersih atau nol; bila total bersih 0, semua bagian 0
+            (400 `VALIDASI`, `errors["item[n].biayaDibagi"]`).
         asalItemId:
           $ref: '#/components/schemas/Id'
           description: |

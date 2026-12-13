@@ -11,6 +11,8 @@
 		type?: 'text' | 'email' | 'password' | 'date';
 		opsional?: boolean;
 		autocomplete?: FullAutoFill;
+		/** Batas akhir untuk `type="date"`. */
+		max?: string;
 		inputmode?: HTMLInputAttributes['inputmode'];
 		/** Berisi `<option>`; bila ada, isian menjadi pilihan. */
 		children?: Snippet;
@@ -25,6 +27,7 @@
 		type = 'text',
 		opsional = false,
 		autocomplete,
+		max,
 		inputmode,
 		children
 	}: Props = $props();
@@ -55,6 +58,7 @@
 			{type}
 			{value}
 			{autocomplete}
+			{max}
 			{inputmode}
 			required={!opsional}
 			oninput={(event) => (value = event.currentTarget.value)}

@@ -4,10 +4,12 @@ import type { components } from '#lib/api/schema.d.ts';
 import {
 	adalahMasuk,
 	berbiaya,
+	hariIni,
 	LABEL_BIAYA,
 	LABEL_JENIS,
 	nilaiHarga,
 	qtyDasar,
+	salahTandaBagian,
 	totalBiaya
 } from '#lib/transaksi.ts';
 import { cekWajib } from '#lib/validasi.ts';
@@ -215,6 +217,8 @@ function susun(isi: Partial<Skema['TransaksiInput']>, akun: AkunMock): Transaksi
 	const unitId = teks(isi.unitId);
 	if (!db.data.unit.some((u) => u.id === unitId)) return tidakSah({ unitId: 'Pilih unit kerja' })!;
 	if (!unitDiizinkan(akun, 'transaksi:buat').has(unitId)) return tidakBerhak();
+	// Cakupan peran di atasnya memuat unit nonaktif, jadi diperiksa terpisah.
+	if (!unitBerlaku(unitId)) return tidakSah({ unitId: 'Unit kerja tidak aktif' })!;
 
 	const jenis = isi.jenis!;
 	if (!Object.hasOwn(LABEL_JENIS, jenis)) return tidakSah({ jenis: 'Pilih jenis transaksi' })!;
@@ -222,7 +226,11 @@ function susun(isi: Partial<Skema['TransaksiInput']>, akun: AkunMock): Transaksi
 	const tanggal = teks(isi.tanggal);
 	const nomorDokumen = teks(isi.nomorDokumen);
 	const salah: Salah = {
-		tanggal: tanggalSah(tanggal) ? null : 'Tanggal tidak sah',
+		tanggal: !tanggalSah(tanggal)
+			? 'Tanggal tidak sah'
+			: tanggal > hariIni()
+				? 'Tanggal tidak boleh sesudah hari ini'
+				: null,
 		nomorDokumen: cekWajib(nomorDokumen)
 	};
 
@@ -346,6 +354,12 @@ function susun(isi: Partial<Skema['TransaksiInput']>, akun: AkunMock): Transaksi
 				})!;
 			}
 			bagian = nilai as number[];
+			const berlawanan = bagian.findIndex((b) => salahTandaBagian(b, total));
+			if (berlawanan >= 0) {
+				return tidakSah({
+					[`item[${berlawanan}].biayaDibagi`]: salahTandaBagian(bagian[berlawanan], total)
+				})!;
+			}
 			if (bagian.reduce((a, b) => a + b, 0) !== total) {
 				const pesan = 'Pembagian belum sama dengan total biaya';
 				return galat(422, 'BIAYA_TIDAK_SAMA', pesan, { biaya: pesan });

@@ -213,3 +213,68 @@ test('tanpa hak mencatat tidak ada tombol maupun formulir', async ({ page }) => 
 	await expect(page.getByRole('heading', { level: 1, name: 'Transaksi' })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Transaksi baru' })).toHaveCount(0);
 });
+
+test('pembagian manual menolak tanda yang berlawanan; isian berisi spasi dianggap nol', async ({
+	page
+}) => {
+	await masuk(page);
+	await bukaBaru(page, 'Pembelian');
+	await page.getByLabel('Nomor dokumen').fill('BELI-010');
+	await isiBaris(page, { qty: '1', harga: '520000' });
+	await page.getByRole('button', { name: 'Tambah baris' }).click();
+	await isiBaris(page, {
+		nomor: 2,
+		barang: 'Map folder plastik',
+		satuan: 'buah',
+		harga: '180000'
+	});
+	await page.getByLabel('Ongkos kirim').fill('35000');
+	await page.getByLabel('Bagi biaya secara manual').check();
+	const bagian = (nomor: number) => baris(page, nomor).getByLabel('Bagian biaya');
+
+	await bagian(1).fill('40000');
+	await bagian(2).fill('-5000');
+	await simpan(page);
+	await expect(bagian(2)).toHaveAttribute('aria-invalid', 'true');
+	await expect(bagian(2)).toHaveAccessibleDescription(/nol atau lebih/);
+
+	await bagian(1).fill('35000');
+	await bagian(2).fill('   ');
+	await simpan(page);
+	await judul(page, 'BELI-010');
+	await expect(page.getByTestId('total')).toHaveText('Total Rp735.000,00');
+});
+
+test('angka "0.500" ditolak sebagai ambigu, bukan dibaca 500', async ({ page }) => {
+	await masuk(page);
+	await bukaBaru(page, 'Pembelian');
+	await page.getByLabel('Nomor dokumen').fill('BELI-011');
+	await isiBaris(page, { qty: '0.500', harga: '0.250' });
+	await page.getByLabel('Ongkos kirim').fill('0.750');
+	await simpan(page);
+
+	for (const isian of [
+		baris(page).getByLabel('Jumlah', { exact: true }),
+		baris(page).getByLabel('Harga satuan'),
+		page.getByLabel('Ongkos kirim')
+	]) {
+		await expect(isian).toHaveAccessibleDescription(/ambigu/i);
+	}
+});
+
+test('unit nonaktif tidak ditawarkan dan tanggal dibatasi sampai hari ini', async ({ page }) => {
+	await masuk(page);
+	await page.evaluate(() => {
+		const data = JSON.parse(localStorage.getItem('simdia.mock.v3')!);
+		data.unit.find((u: { id: string }) => u.id === 'u-kuasa-a').aktif = false;
+		localStorage.setItem('simdia.mock.v3', JSON.stringify(data));
+	});
+	await page.reload();
+	await bukaBaru(page, 'Pembelian');
+
+	await expect(page.getByLabel('Unit kerja').getByRole('option')).toHaveText([
+		'00.01 Dinas Contoh A'
+	]);
+	const hariIni = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+	await expect(page.getByLabel('Tanggal')).toHaveAttribute('max', hariIni);
+});

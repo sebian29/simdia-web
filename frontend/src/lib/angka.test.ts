@@ -1,5 +1,15 @@
 import { describe, expect, test } from 'vitest';
-import { bagiBiaya, dariSen, kaliBagi, keDesimal, keSen, rupiah, tulisJumlah, uraiSatuan } from './angka.ts';
+import {
+	angkaAmbigu,
+	bagiBiaya,
+	dariSen,
+	kaliBagi,
+	keDesimal,
+	keSen,
+	rupiah,
+	tulisJumlah,
+	uraiSatuan
+} from './angka.ts';
 
 describe('keSen dan dariSen', () => {
 	test('string desimal menjadi bilangan bulat seperseratus dan kembali', () => {
@@ -87,5 +97,17 @@ describe('tampilan', () => {
 		for (const s of ['', 'a', '1,234', '1.0000', '1.000.00', '1,5,0', '99999999999999999']) {
 			expect(keDesimal(s), s).toBeNull();
 		}
+	});
+
+	test('"0." diikuti tiga angka tidak dibaca sebagai ribuan', () => {
+		for (const s of ['0.500', ' 0.250 ', '-0.500', '0.500,5', '0.500.000', '00.500', '012.000']) {
+			expect(keDesimal(s), s).toBeNull();
+		}
+		for (const s of ['0.500', '-0.250', '00.500']) expect(angkaAmbigu(s), s).toMatch(/ambigu/i);
+		for (const s of ['0.5', '0,50', '500', '1.500', '10.500', 'abc', '']) {
+			expect(angkaAmbigu(s), s).toBeNull();
+		}
+		expect(keDesimal('0.5')).toBe('0.50');
+		expect(keDesimal('10.500')).toBe('10500.00');
 	});
 });
