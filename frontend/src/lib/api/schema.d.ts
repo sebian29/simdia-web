@@ -589,7 +589,13 @@ export interface paths {
         /** Daftar stock opname */
         get: operations["daftarOpname"];
         put?: never;
-        /** Membuat opname DRAF; qtyBuku diambil dari stok pada tanggal opname */
+        /**
+         * Membuat opname DRAF; qtyBuku diambil dari stok pada tanggal opname
+         * @description `tanggal` harus di dalam semesternya dan tidak sesudah hari ini menurut Asia/Jakarta. Berisi semua barang
+         *     yang pernah masuk atau keluar di unit itu (bukan turunannya) sampai tanggal opname, termasuk yang sisanya
+         *     nol, supaya kelebihan bisa dicatat. Satu DRAF per unit per semester (409 `STATUS_TIDAK_SESUAI`); sesudah
+         *     SAH boleh dibuat opname baru.
+         */
         post: operations["buatOpname"];
         delete?: never;
         options?: never;
@@ -626,7 +632,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Menyimpan hasil hitung fisik selama masih DRAF */
+        /**
+         * Menyimpan hasil hitung fisik selama masih DRAF
+         * @description Barang yang tidak dikirim mempertahankan hitungannya. `qtyBuku` dan daftar barang diambil ulang dari stok
+         *     setiap kali disimpan.
+         */
         put: operations["isiFisikOpname"];
         post?: never;
         delete?: never;
@@ -646,7 +656,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mengesahkan opname; selisih menjadi transaksi koreksi bertanggal opname */
+        /**
+         * Mengesahkan opname; selisih menjadi transaksi koreksi bertanggal opname
+         * @description Semua barang harus sudah dihitung (400 `errors.item[n].qtyFisik`), dan `qtyBuku` harus masih sama dengan
+         *     stok saat ini (409 `STATUS_TIDAK_SESUAI`; simpan ulang hitungannya). Kekurangan menjadi satu
+         *     `KOREKSI_KURANG`, kelebihan satu `KOREKSI_TAMBAH` tanpa harga (harga penerimaan terakhir), keduanya
+         *     bernomor `nomorBa`. Semuanya berhasil atau tidak ada yang tercatat. Opname SAH tidak bisa diubah
+         *     (409 `STATUS_TIDAK_SESUAI`).
+         */
         post: operations["sahkanOpname"];
         delete?: never;
         options?: never;
@@ -661,7 +678,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Status tiap semester per unit */
+        /**
+         * Status tiap semester per unit
+         * @description Semester yang pernah ditutup, ditambah semester beropname SAH yang belum ditutup.
+         */
         get: operations["daftarPeriode"];
         put?: never;
         post?: never;
@@ -714,9 +734,12 @@ export interface paths {
         };
         /**
          * Laporan persediaan sebagai tabel, PDF, atau Excel
-         * @description Mencakup unit yang dipilih beserta turunannya. `barangId` wajib untuk `kartu-barang`
-         *     (tanpa itu: 400 `VALIDASI`). Format `pdf` dan `xlsx` memerlukan `laporan:ekspor`
-         *     dan tercatat di audit.
+         * @description Mencakup unit yang dipilih beserta turunannya; unit di luar cakupan 404. `barangId` wajib untuk
+         *     `kartu-barang` (tanpa itu: 400 `VALIDASI`), dan `dari` tidak boleh sesudah `sampai`. Format `pdf` dan
+         *     `xlsx` memerlukan `laporan:ekspor` dan tercatat di audit. Data tiruan membalas 501 untuk keduanya.
+         *
+         *     Isi `baris` dan `total`: tanggal `YYYY-MM-DD`; kolom berakhiran `(Rp)` berisi uang dan kolom yang judulnya
+         *     memuat `jumlah` berisi jumlah satuan dasar, keduanya string desimal dua angka atau string kosong.
          */
         get: operations["ambilLaporan"];
         put?: never;
@@ -2313,6 +2336,7 @@ export interface operations {
             403: components["responses"]["Galat403"];
             404: components["responses"]["Galat404"];
             409: components["responses"]["Galat409"];
+            422: components["responses"]["Galat422"];
         };
     };
     daftarPeriode: {
@@ -2431,6 +2455,15 @@ export interface operations {
             401: components["responses"]["Galat401"];
             403: components["responses"]["Galat403"];
             404: components["responses"]["Galat404"];
+            /** @description Ekspor belum tersedia (hanya data tiruan) */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     daftarAudit: {

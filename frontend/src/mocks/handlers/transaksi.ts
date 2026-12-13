@@ -12,9 +12,12 @@ import {
 	salahTandaBagian,
 	totalBiaya
 } from '#lib/transaksi.ts';
+import { tanggalSah } from '#lib/periode.ts';
 import { cekWajib } from '#lib/validasi.ts';
 import { db, type AkunMock } from '../db.ts';
-import { GalatPenilaian, nilaiBarang, StokKurang, type Kejadian } from '../penilaian.ts';
+import { GalatPenilaian, nilaiBarang, StokKurang } from '../penilaian.ts';
+import { galatTertutup, periodeBerubah, periodeDokumen } from '../penjaga.ts';
+import { idAsal, kejadianBarang } from '../stok.ts';
 import {
 	halamanDari,
 	periksaHak,
@@ -53,51 +56,7 @@ function desimal(nilai: unknown, pola: RegExp): number | null {
 	}
 }
 
-function tanggalSah(tanggal: string) {
-	const waktu = new Date(`${tanggal}T00:00:00Z`);
-	return (
-		/^\d{4}-\d{2}-\d{2}$/.test(tanggal) &&
-		!Number.isNaN(waktu.getTime()) &&
-		waktu.toISOString().startsWith(tanggal)
-	);
-}
-
 const jumlahNilai = (daftar: { nilai: number }[]) => daftar.reduce((a, b) => a + b.nilai, 0);
-
-/** Kejadian satu barang dari transaksi aktif; urutan mengikuti urutan catat. */
-function kejadianBarang(daftar: Transaksi[], barangId: string) {
-	const kejadian: Kejadian[] = [];
-	const sumber = new Map<string, { transaksi: Transaksi; item: Item }>();
-	let urutan = 0;
-	for (const transaksi of daftar) {
-		if (transaksi.status !== 'AKTIF') continue;
-		for (const item of transaksi.item) {
-			urutan++;
-			if (item.barangId !== barangId) continue;
-			sumber.set(item.id, { transaksi, item });
-			const dasar = {
-				id: item.id,
-				urutan,
-				tanggal: transaksi.tanggal,
-				unitId: transaksi.unitId,
-				qty: keSen(item.qtyDasar)
-			};
-			if (adalahMasuk(transaksi.jenis)) {
-				kejadian.push({
-					...dasar,
-					jenis: 'MASUK',
-					// Tanpa harga isian, nilai tersimpan adalah hasil hitungan dan tidak dipakai lagi.
-					nilai: item.hargaSatuan === undefined ? undefined : keSen(item.nilai),
-					koreksi: transaksi.jenis === 'KOREKSI_TAMBAH',
-					asalKejadianId: item.asalItemId
-				});
-			} else if (transaksi.jenis === 'TRANSFER') {
-				kejadian.push({ ...dasar, jenis: 'TRANSFER', unitTujuanId: transaksi.unitTujuanId });
-			} else kejadian.push({ ...dasar, jenis: 'KELUAR' });
-		}
-	}
-	return { kejadian, sumber };
-}
 
 /**
  * Menulis ulang nilai dan alokasi semua transaksi aktif yang memuat `barangIds`. Mengubah `daftar`,
@@ -119,7 +78,7 @@ function hitungUlang(daftar: Transaksi[], barangIds: Set<string>) {
 			const diambil = alokasi.filter((a) => a.kejadianId === k.id);
 			item.alokasi = diambil.map((a) => {
 				// Lapisan hasil transfer berujung pada id baris penerimaan asalnya.
-				const asal = sumber.get(a.lapisanId.split('/').at(-1)!)!.transaksi;
+				const asal = sumber.get(idAsal(a.lapisanId))!.transaksi;
 				return {
 					lapisanDokumen: asal.nomorDokumen,
 					tanggalBeli: asal.tanggal,
@@ -213,10 +172,14 @@ function cekTujuan(tujuan: string, asal: string) {
 }
 
 /** Dokumen baru dari isian, atau balasan penolakannya. Stok belum diperiksa di sini. */
-function susun(isi: Partial<Skema['TransaksiInput']>, akun: AkunMock): Transaksi | Response {
+function susun(
+	isi: Partial<Skema['TransaksiInput']>,
+	akun: AkunMock,
+	hak: Skema['Hak']
+): Transaksi | Response {
 	const unitId = teks(isi.unitId);
 	if (!db.data.unit.some((u) => u.id === unitId)) return tidakSah({ unitId: 'Pilih unit kerja' })!;
-	if (!unitDiizinkan(akun, 'transaksi:buat').has(unitId)) return tidakBerhak();
+	if (!unitDiizinkan(akun, hak).has(unitId)) return tidakBerhak();
 	// Cakupan peran di atasnya memuat unit nonaktif, jadi diperiksa terpisah.
 	if (!unitBerlaku(unitId)) return tidakSah({ unitId: 'Unit kerja tidak aktif' })!;
 
@@ -404,6 +367,39 @@ function susun(isi: Partial<Skema['TransaksiInput']>, akun: AkunMock): Transaksi
 	};
 }
 
+/**
+ * Menyusun dan menghitung dokumen-dokumen baru di atas salinan, tanpa menyimpannya: semuanya lolos,
+ * atau balasan penolakan pertama. Pemanggil yang menulis `calon` ke `db.data.transaksi`.
+ */
+export function susunCatatan(
+	isian: Partial<Skema['TransaksiInput']>[],
+	akun: AkunMock,
+	hak: Skema['Hak']
+): Response | { calon: Transaksi[]; baru: Transaksi[] } {
+	const lama = db.data.transaksi;
+	const calon = structuredClone(lama);
+	const baru: Transaksi[] = [];
+	const barangIds = new Set<string>();
+	for (const isi of isian) {
+		const dokumen = susun(isi, akun, hak);
+		if (dokumen instanceof Response) return dokumen;
+		const tertutup = periodeDokumen(dokumen);
+		if (tertutup) return galatTertutup(tertutup);
+		calon.push(dokumen);
+		baru.push(dokumen);
+		for (const i of dokumen.item) barangIds.add(i.barangId);
+		try {
+			hitungUlang(calon, new Set(dokumen.item.map((i) => i.barangId)));
+		} catch (sebab) {
+			if (sebab instanceof GalatPenilaian) return galatCatat(sebab, calon, dokumen);
+			if (sebab instanceof RangeError) return tidakSah({ item: 'Nilai terlalu besar' })!;
+			throw sebab;
+		}
+	}
+	const berubah = periodeBerubah(lama, calon, barangIds);
+	return berubah ? galatTertutup(berubah) : { calon, baru };
+}
+
 /** Transfer juga terlihat oleh unit tujuan: baginya itu penerimaan internal. */
 function terlihat(akun: AkunMock) {
 	const cakupan = unitDiizinkan(akun, 'transaksi:baca');
@@ -452,16 +448,12 @@ export const transaksi = [
 				: tidakBerhak();
 		}
 
-		const baru = susun(isi, akun);
-		if (baru instanceof Response) return baru;
-		const calon = [...structuredClone(db.data.transaksi), baru];
-		try {
-			hitungUlang(calon, new Set(baru.item.map((i) => i.barangId)));
-		} catch (sebab) {
-			if (sebab instanceof GalatPenilaian) return galatCatat(sebab, calon, baru);
-			if (sebab instanceof RangeError) return tidakSah({ item: 'Nilai terlalu besar' })!;
-			throw sebab;
-		}
+		const hasil = susunCatatan([isi], akun, 'transaksi:buat');
+		if (hasil instanceof Response) return hasil;
+		const {
+			calon,
+			baru: [baru]
+		} = hasil;
 
 		db.data.transaksi = calon;
 		(db.data.idempoten ??= {})[slot] = baru.id;
@@ -483,6 +475,8 @@ export const transaksi = [
 		if (lama.status === 'BATAL') {
 			return galat(409, 'SUDAH_BATAL', 'Transaksi sudah dibatalkan');
 		}
+		const tertutup = periodeDokumen(lama);
+		if (tertutup) return galatTertutup(tertutup);
 
 		const calon = structuredClone(db.data.transaksi);
 		const baru = calon.find((t) => t.id === lama.id)!;
@@ -491,6 +485,8 @@ export const transaksi = [
 		const terdampak = dokumenTerdampak(calon, barangIds);
 		if (terdampak.length) return galatBatal(terdampak);
 		hitungUlang(calon, barangIds);
+		const berubah = periodeBerubah(db.data.transaksi, calon, barangIds);
+		if (berubah) return galatTertutup(berubah);
 
 		db.data.transaksi = calon;
 		catat('TRANSAKSI_DIBATALKAN', 'transaksi', baru.id, { ...lama }, { ...baru });

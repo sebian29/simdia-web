@@ -1,0 +1,35 @@
+/** Semester dan tanggal, dipakai bersama oleh layar dan data tiruan. Tanggal selalu YYYY-MM-DD. */
+import type { components } from './api/schema.d.ts';
+
+export type Semester = components['schemas']['Semester'];
+
+export const NAMA_SEMESTER: Record<Semester, string> = { 1: 'Semester I', 2: 'Semester II' };
+
+export function rentangSemester(tahun: number, semester: Semester) {
+	return semester === 1
+		? { dari: `${tahun}-01-01`, sampai: `${tahun}-06-30` }
+		: { dari: `${tahun}-07-01`, sampai: `${tahun}-12-31` };
+}
+
+export const semesterDari = (tanggal: string) => ({
+	tahun: Number(tanggal.slice(0, 4)),
+	semester: (Number(tanggal.slice(5, 7)) <= 6 ? 1 : 2) as Semester
+});
+
+export function tanggalSah(tanggal: string) {
+	const waktu = new Date(`${tanggal}T00:00:00Z`);
+	return (
+		/^\d{4}-\d{2}-\d{2}$/.test(tanggal) &&
+		!Number.isNaN(waktu.getTime()) &&
+		waktu.toISOString().startsWith(tanggal)
+	);
+}
+
+/** "2026-01-01" menjadi "1 Januari 2026". */
+export const tanggalPanjang = (tanggal: string) =>
+	new Date(`${tanggal}T00:00:00Z`).toLocaleDateString('id-ID', {
+		day: 'numeric',
+		month: 'long',
+		year: 'numeric',
+		timeZone: 'UTC'
+	});

@@ -65,6 +65,14 @@ info:
       Faktor konversi lebih dari nol; nama satuan unik dan berbeda dari satuan dasar. `satuanDasar` tidak bisa
       diubah setelah barang bertransaksi (422 `SATUAN_DASAR_TERPAKAI`).
 
+    ## Periode
+    Periode adalah satu unit pada satu semester (1 = 1 Januari sampai 30 Juni, 2 = 1 Juli sampai 31 Desember);
+    menutup unit induk tidak menutup turunannya. Selama TERTUTUP, permintaan yang akan melakukan salah satu dari
+    ini ditolak 409 `PERIODE_TERTUTUP`:
+    - mencatat atau membatalkan transaksi bertanggal di dalamnya (termasuk `TRANSFER` ke unit itu);
+    - mengubah nilai atau alokasi transaksi bertanggal di dalamnya, atau sisa lapisan unit itu di awal atau
+      akhir semester, lewat tanggal mundur, pembatalan, transfer, atau koreksi opname.
+
     ## Daftar berhalaman
     Parameter `halaman` (mulai 1), `ukuran`, dan `cari`; balasan `{data, total}` dengan `total` = jumlah
     seluruh baris yang cocok.
@@ -946,6 +954,11 @@ paths:
       tags: [opname]
       operationId: buatOpname
       summary: Membuat opname DRAF; qtyBuku diambil dari stok pada tanggal opname
+      description: |
+        `tanggal` harus di dalam semesternya dan tidak sesudah hari ini menurut Asia/Jakarta. Berisi semua barang
+        yang pernah masuk atau keluar di unit itu (bukan turunannya) sampai tanggal opname, termasuk yang sisanya
+        nol, supaya kelebihan bisa dicatat. Satu DRAF per unit per semester (409 `STATUS_TIDAK_SESUAI`); sesudah
+        SAH boleh dibuat opname baru.
       x-hak: ['opname:kelola']
       security:
         - sesi: []
@@ -991,6 +1004,9 @@ paths:
       tags: [opname]
       operationId: isiFisikOpname
       summary: Menyimpan hasil hitung fisik selama masih DRAF
+      description: |
+        Barang yang tidak dikirim mempertahankan hitungannya. `qtyBuku` dan daftar barang diambil ulang dari stok
+        setiap kali disimpan.
       x-hak: ['opname:kelola']
       security:
         - sesi: []
@@ -1019,6 +1035,12 @@ paths:
       tags: [opname]
       operationId: sahkanOpname
       summary: Mengesahkan opname; selisih menjadi transaksi koreksi bertanggal opname
+      description: |
+        Semua barang harus sudah dihitung (400 `errors.item[n].qtyFisik`), dan `qtyBuku` harus masih sama dengan
+        stok saat ini (409 `STATUS_TIDAK_SESUAI`; simpan ulang hitungannya). Kekurangan menjadi satu
+        `KOREKSI_KURANG`, kelebihan satu `KOREKSI_TAMBAH` tanpa harga (harga penerimaan terakhir), keduanya
+        bernomor `nomorBa`. Semuanya berhasil atau tidak ada yang tercatat. Opname SAH tidak bisa diubah
+        (409 `STATUS_TIDAK_SESUAI`).
       x-hak: ['opname:kelola']
       security:
         - sesi: []
@@ -1039,12 +1061,14 @@ paths:
         '403': { $ref: '#/components/responses/Galat403' }
         '404': { $ref: '#/components/responses/Galat404' }
         '409': { $ref: '#/components/responses/Galat409' }
+        '422': { $ref: '#/components/responses/Galat422' }
 
   /api/periode:
     get:
       tags: [periode]
       operationId: daftarPeriode
       summary: Status tiap semester per unit
+      description: Semester yang pernah ditutup, ditambah semester beropname SAH yang belum ditutup.
       x-hak: ['periode:kelola', 'opname:baca']
       parameters:
         - { $ref: '#/components/parameters/Halaman' }
@@ -1116,9 +1140,12 @@ paths:
       operationId: ambilLaporan
       summary: Laporan persediaan sebagai tabel, PDF, atau Excel
       description: |
-        Mencakup unit yang dipilih beserta turunannya. `barangId` wajib untuk `kartu-barang`
-        (tanpa itu: 400 `VALIDASI`). Format `pdf` dan `xlsx` memerlukan `laporan:ekspor`
-        dan tercatat di audit.
+        Mencakup unit yang dipilih beserta turunannya; unit di luar cakupan 404. `barangId` wajib untuk
+        `kartu-barang` (tanpa itu: 400 `VALIDASI`), dan `dari` tidak boleh sesudah `sampai`. Format `pdf` dan
+        `xlsx` memerlukan `laporan:ekspor` dan tercatat di audit. Data tiruan membalas 501 untuk keduanya.
+
+        Isi `baris` dan `total`: tanggal `YYYY-MM-DD`; kolom berakhiran `(Rp)` berisi uang dan kolom yang judulnya
+        memuat `jumlah` berisi jumlah satuan dasar, keduanya string desimal dua angka atau string kosong.
       x-hak: ['laporan:baca', 'laporan:ekspor']
       parameters:
         - name: jenis
@@ -1162,6 +1189,11 @@ paths:
         '401': { $ref: '#/components/responses/Galat401' }
         '403': { $ref: '#/components/responses/Galat403' }
         '404': { $ref: '#/components/responses/Galat404' }
+        '501':
+          description: Ekspor belum tersedia (hanya data tiruan)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
 
   /api/audit:
     get:

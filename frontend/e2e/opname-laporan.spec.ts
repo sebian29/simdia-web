@@ -1,0 +1,209 @@
+import { expect, test, type Page } from '@playwright/test';
+
+async function masuk(page: Page, email = 'pengguna@contoh.test') {
+	await page.goto('/masuk');
+	await page.getByLabel('Email').fill(email);
+	await page.getByLabel('Password', { exact: true }).fill('Contoh-sandi-123');
+	await page.getByRole('button', { name: 'Masuk' }).click();
+	await expect(page.getByRole('heading', { name: 'Beranda' })).toBeVisible();
+}
+
+async function gantiAkun(page: Page, email: string) {
+	await page.getByRole('button', { name: 'Keluar' }).click();
+	await expect(page.getByLabel('Email')).toBeVisible();
+	await masuk(page, email);
+}
+
+const menu = (page: Page, nama: string) =>
+	page.getByRole('navigation', { name: 'Menu utama' }).getByRole('link', { name: nama }).click();
+
+const judul = (page: Page, nama: string) =>
+	expect(page.getByRole('heading', { level: 1, name: nama })).toBeVisible();
+
+async function catat(
+	page: Page,
+	jenis: 'Pembelian' | 'Penyaluran',
+	nomor: string,
+	tanggal: string,
+	qty: string,
+	harga = ''
+) {
+	await menu(page, 'Transaksi');
+	await page.getByRole('link', { name: 'Transaksi baru' }).click();
+	await judul(page, 'Transaksi baru');
+	await page.getByLabel('Jenis transaksi').selectOption({ label: jenis });
+	await page.getByLabel('Tanggal').fill(tanggal);
+	await page.getByLabel('Nomor dokumen').fill(nomor);
+	if (jenis === 'Penyaluran') await page.getByLabel('Penerima').fill('Bidang Umum');
+	const baris = page.getByRole('group', { name: 'Baris 1' });
+	await baris.getByLabel('Barang', { exact: true }).selectOption({ label: 'Pulpen' });
+	await baris.getByLabel('Satuan', { exact: true }).selectOption('pcs');
+	await baris.getByLabel('Jumlah', { exact: true }).fill(qty);
+	if (harga) await baris.getByLabel('Harga satuan').fill(harga);
+	await page.getByRole('button', { name: 'Simpan' }).click();
+}
+
+const tercatat = (page: Page, nomor: string) => judul(page, `Transaksi ${nomor}`);
+
+async function beli(page: Page, nomor: string, tanggal: string, qty: string, harga: string) {
+	await catat(page, 'Pembelian', nomor, tanggal, qty, harga);
+	await tercatat(page, nomor);
+}
+
+async function opname(page: Page, fisik: string, nomorBa: string) {
+	await menu(page, 'Stock opname');
+	await judul(page, 'Stock opname');
+	await page.getByLabel('Unit kerja').selectOption({ label: 'Dinas Contoh A' });
+	await page.getByLabel('Tahun').fill('2026');
+	await page.getByLabel('Semester', { exact: true }).selectOption({ label: 'Semester I' });
+	await page.getByLabel('Tanggal opname').fill('2026-06-30');
+	await page.getByRole('button', { name: 'Buat opname' }).click();
+	await judul(page, 'Stock opname Semester I 2026');
+
+	await page.getByLabel('Fisik Pulpen').fill(fisik);
+	await page.getByRole('button', { name: 'Simpan hasil hitung' }).click();
+	await expect(page.getByRole('status').filter({ hasText: 'Hasil hitung tersimpan' })).toBeVisible();
+	await page.getByRole('button', { name: 'Sahkan opname' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Sahkan opname' });
+	await dialog.getByLabel('Nomor berita acara').fill(nomorBa);
+	await dialog.getByRole('button', { name: 'Ya, sahkan' }).click();
+	await expect(dialog).toBeHidden();
+	await expect(page.getByRole('main')).toContainText('Disahkan');
+}
+
+async function aturPeriode(page: Page, unit: string) {
+	await menu(page, 'Periode');
+	await judul(page, 'Periode');
+	await page.getByLabel('Unit kerja').selectOption({ label: unit });
+	await page.getByLabel('Tahun').fill('2026');
+	await page.getByLabel('Semester', { exact: true }).selectOption({ label: 'Semester I' });
+	await page.getByRole('button', { name: 'Tutup semester' }).click();
+}
+
+async function bukaLaporan(page: Page, nama: string, periode = 'Semester I') {
+	await menu(page, 'Laporan');
+	await page.getByRole('main').getByRole('link', { name: nama }).click();
+	await judul(page, nama);
+	await page.getByLabel('Unit kerja').selectOption({ label: 'Dinas Contoh A' });
+	await page.getByLabel('Tahun').fill('2026');
+	await page.getByLabel('Periode', { exact: true }).selectOption({ label: periode });
+}
+
+const tampilkan = (page: Page) => page.getByRole('button', { name: 'Tampilkan' }).click();
+
+/** "1.070.000,50" menjadi 107000050 sen. */
+const sen = (teks: string) => Math.round(Number(teks.replaceAll('.', '').replace(',', '.')) * 100);
+
+test('opname yang kurang 2 dari buku membuat koreksi kurang 2 setelah disahkan', async ({
+	page
+}) => {
+	await masuk(page);
+	await beli(page, 'BELI-001', '2026-03-01', '10', '1000');
+
+	await opname(page, '8', 'BA-001');
+
+	await menu(page, 'Transaksi');
+	const baris = page.getByRole('row').filter({ hasText: 'BA-001' });
+	await expect(baris).toContainText('Koreksi kurang');
+	await baris.getByRole('link', { name: 'Rincian BA-001' }).click();
+	await expect(page.getByRole('main')).toContainText('Jumlah 2 pcs');
+});
+
+test('tutup semester butuh opname sah, lalu transaksi di dalamnya ditolak', async ({ page }) => {
+	await masuk(page);
+	await beli(page, 'BELI-001', '2026-03-01', '10', '1000');
+
+	await gantiAkun(page, 'pengelola@contoh.test');
+	await aturPeriode(page, 'Dinas Contoh A');
+	await expect(page.getByRole('alert').filter({ hasText: 'belum disahkan' })).toBeVisible();
+
+	await gantiAkun(page, 'pengguna@contoh.test');
+	await opname(page, '10', 'BA-001');
+
+	await gantiAkun(page, 'pengelola@contoh.test');
+	await aturPeriode(page, 'Dinas Contoh A');
+	const periode = page.getByRole('row').filter({ hasText: 'Dinas Contoh A' });
+	await expect(periode).toContainText('Tertutup');
+
+	await gantiAkun(page, 'pengguna@contoh.test');
+	await catat(page, 'Pembelian', 'BELI-002', '2026-05-01', '1', '1000');
+	await expect(page.getByRole('alert').filter({ hasText: 'sudah ditutup' })).toBeVisible();
+	await expect(page.getByRole('heading', { level: 1, name: 'Transaksi baru' })).toBeVisible();
+
+	await gantiAkun(page, 'pengelola@contoh.test');
+	await menu(page, 'Periode');
+	await page.getByRole('button', { name: /Buka kembali/ }).click();
+	const dialog = page.getByRole('dialog', { name: 'Buka kembali semester' });
+	await dialog.getByRole('button', { name: 'Ya, buka' }).click();
+	await expect(dialog.getByText('Wajib diisi')).toBeVisible();
+	await dialog.getByLabel('Alasan').fill('Ada dokumen tertinggal');
+	await dialog.getByRole('button', { name: 'Ya, buka' }).click();
+	await expect(periode).toContainText('Terbuka');
+});
+
+test('laporan persediaan menampilkan total yang seimbang, kepala, dan tanda tangan', async ({
+	page
+}) => {
+	await masuk(page);
+	await beli(page, 'BELI-001', '2026-03-01', '12', '8333,33');
+	await catat(page, 'Penyaluran', 'KLR-001', '2026-04-01', '5');
+	await tercatat(page, 'KLR-001');
+
+	await bukaLaporan(page, 'Laporan Persediaan');
+	await tampilkan(page);
+
+	const tabel = page.getByRole('table', { name: 'Laporan Persediaan' });
+	const kolom = await tabel.locator('thead th').allTextContents();
+	const total = await tabel.locator('tfoot tr > *').allTextContents();
+	const nilai = (nama: string) => sen(total[kolom.indexOf(nama)]);
+	expect(nilai('Masuk (Rp)')).toBeGreaterThan(0);
+	expect(nilai('Keluar (Rp)')).toBeGreaterThan(0);
+	expect(nilai('Saldo awal (Rp)') + nilai('Masuk (Rp)')).toBe(
+		nilai('Keluar (Rp)') + nilai('Saldo akhir (Rp)')
+	);
+
+	await expect(page.getByRole('main')).toContainText('1 Januari 2026 s.d. 30 Juni 2026');
+	await expect(page.getByRole('main')).toContainText('Pengguna Barang');
+	await expect(page.getByRole('main')).toContainText('Pejabat Contoh 2');
+
+	await page.getByRole('button', { name: 'Unduh PDF' }).click();
+	await expect(page.getByRole('main')).toContainText('Tersedia setelah backend tersambung');
+
+	await page.emulateMedia({ media: 'print' });
+	await expect(page.getByRole('navigation', { name: 'Menu utama' })).toBeHidden();
+	await expect(page.getByRole('button', { name: 'Cetak' })).toBeHidden();
+	await expect(tabel).toBeVisible();
+});
+
+test('kartu barang menampilkan harga beli tiap lapisan', async ({ page }) => {
+	await masuk(page);
+	await beli(page, 'BELI-001', '2026-03-01', '10', '52.000');
+	await beli(page, 'BELI-002', '2026-03-02', '10', '55.000');
+	await catat(page, 'Penyaluran', 'KLR-001', '2026-04-01', '12');
+	await tercatat(page, 'KLR-001');
+
+	await bukaLaporan(page, 'Kartu Barang Persediaan');
+	await page.getByLabel('Barang', { exact: true }).selectOption({ label: 'Pulpen' });
+	await tampilkan(page);
+
+	const keluar = page
+		.getByRole('table', { name: 'Kartu Barang Persediaan' })
+		.getByRole('row')
+		.filter({ hasText: 'KLR-001' });
+	await expect(keluar).toHaveCount(2);
+	await expect(keluar.nth(0)).toContainText('52.000,00');
+	await expect(keluar.nth(0)).toContainText('520.000,00');
+	await expect(keluar.nth(1)).toContainText('55.000,00');
+	await expect(keluar.nth(1)).toContainText('110.000,00');
+});
+
+test('admin tidak bisa membuka laporan dan pimpinan tidak bisa membuat opname', async ({ page }) => {
+	await masuk(page, 'pimpinan@contoh.test');
+	await menu(page, 'Stock opname');
+	await judul(page, 'Stock opname');
+	await expect(page.getByRole('button', { name: 'Buat opname' })).toHaveCount(0);
+
+	await gantiAkun(page, 'admin@contoh.test');
+	await page.goto('/laporan/persediaan');
+	await judul(page, 'Akses ditolak');
+});
