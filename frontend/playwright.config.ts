@@ -15,6 +15,6 @@ export default defineConfig({
 	webServer: {
 		command: `npm run dev -- --port ${PORT} --strictPort`,
 		url: `http://localhost:${PORT}`,
-		env: { PUBLIC_MOCK: '1' }
+		env: { PUBLIC_MOCK: '1', PUBLIC_DATA: 'kecil' }
 	}
 });

@@ -3,10 +3,11 @@
 	import { ambil, api, GalatApi } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.d.ts';
 	import { sesi } from '#lib/auth.svelte.ts';
-	import { Daftar } from '#lib/daftar.svelte.ts';
+	import { Daftar, semuaBaris } from '#lib/daftar.svelte.ts';
 	import Dialog from '#lib/komponen/Dialog.svelte';
 	import Formulir from '#lib/komponen/Formulir.svelte';
 	import Isian from '#lib/komponen/Isian.svelte';
+	import KepalaHalaman from '#lib/komponen/KepalaHalaman.svelte';
 	import Tabel, { type Kolom } from '#lib/komponen/Tabel.svelte';
 	import { NAMA_SEMESTER, semesterBerakhirTerakhir, type Semester } from '#lib/periode.ts';
 	import { hariIni } from '#lib/transaksi.ts';
@@ -30,23 +31,25 @@
 	let dibuka = $state.raw<Baris | null>(null);
 	let alasan = $state('');
 
-	const daftar = new Daftar<Baris>(async (halaman) => {
-		const { data, total } = await ambil(
-			api.GET('/api/periode', { params: { query: { halaman } } })
+	const daftar = new Daftar<Baris>(async () => {
+		const data = await semuaBaris((query) =>
+			ambil(api.GET('/api/periode', { params: { query } }))
 		);
-		return {
-			data: data.map((p) => ({ ...p, id: `${p.unitId}:${p.tahun}:${p.semester}` })),
-			total
-		};
+		return data.map((p) => ({ ...p, id: `${p.unitId}:${p.tahun}:${p.semester}` }));
 	});
 
 	const semester = (p: { tahun: number; semester: Semester }) =>
 		`${NAMA_SEMESTER[p.semester]} ${p.tahun}`;
 
 	const kolom = $derived<Kolom<Baris>[]>([
-		{ judul: 'Unit', isi: (p) => nama(p.unitId) },
-		{ judul: 'Semester', isi: semester },
-		{ judul: 'Status', isi: (p) => (p.status === 'TERTUTUP' ? 'Tertutup' : 'Terbuka') },
+		{ judul: 'Unit', saring: 'pilihan', isi: (p) => nama(p.unitId) },
+		{ judul: 'Semester', saring: 'pilihan', isi: semester },
+		{
+			judul: 'Status',
+			saring: 'pilihan',
+			isi: (p) => (p.status === 'TERTUTUP' ? 'Tertutup' : 'Terbuka'),
+			nada: (p) => (p.status === 'TERTUTUP' ? 'netral' : 'baik')
+		},
 		{
 			judul: 'Ditutup pada',
 			isi: (p) =>
@@ -102,18 +105,17 @@
 
 <svelte:head><title>Periode - SIMDIA</title></svelte:head>
 
-<h1>Periode</h1>
-<p>
-	Semester ditutup per unit sesudah berakhir dan stock opname semester itu disahkan. Selama
-	tertutup, transaksi di dalamnya tidak bisa ditambah, dibatalkan, atau berubah nilai.
-</p>
+<KepalaHalaman
+	judul="Periode"
+	uraian="Semester ditutup per unit sesudah berakhir dan stock opname semester itu disahkan. Selama tertutup, transaksi di dalamnya tidak bisa ditambah, dibatalkan, atau berubah nilai."
+/>
 
 {#if galat}
 	<p role="alert">{galat}</p>
 	<button type="button" onclick={muatPilihan}>Coba lagi</button>
 {/if}
 
-<section class="tutup" aria-labelledby="judul-tutup">
+<section class="form-baris" aria-labelledby="judul-tutup">
 	<h2 id="judul-tutup">Tutup semester</h2>
 	<Formulir
 		periksa={() => ({ unitId: cekWajib(isi.unitId), tahun: cekWajib(isi.tahun) })}
@@ -162,9 +164,6 @@
 	judul="Daftar semester"
 	{kolom}
 	data={daftar.data}
-	total={daftar.total}
-	halaman={daftar.halaman}
-	onhalaman={(halaman) => daftar.muat(halaman)}
 	memuat={daftar.memuat}
 	galat={daftar.galat}
 	onulang={() => daftar.muat()}
@@ -183,8 +182,3 @@
 	{/if}
 </Dialog>
 
-<style>
-	.tutup {
-		max-width: 32rem;
-	}
-</style>

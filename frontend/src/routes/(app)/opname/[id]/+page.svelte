@@ -8,8 +8,12 @@
 	import Dialog from '#lib/komponen/Dialog.svelte';
 	import Formulir from '#lib/komponen/Formulir.svelte';
 	import Isian from '#lib/komponen/Isian.svelte';
-	import { NAMA_SEMESTER, NAMA_STATUS_OPNAME } from '#lib/periode.ts';
+	import KepalaHalaman from '#lib/komponen/KepalaHalaman.svelte';
+	import MenuEkspor from '#lib/komponen/MenuEkspor.svelte';
+	import Paginasi from '#lib/komponen/Paginasi.svelte';
+	import { NAMA_SEMESTER, NAMA_STATUS_OPNAME, tanggalPendek } from '#lib/periode.ts';
 	import { namaUnit } from '#lib/unit.ts';
+	import { potong } from '#lib/tabel.ts';
 	import { cekWajib } from '#lib/validasi.ts';
 
 	type Skema = components['schemas'];
@@ -118,16 +122,56 @@
 		return `${beda > 0 ? 'Lebih' : 'Kurang'} ${tulisJumlah(dariSen(Math.abs(beda)))}`;
 	}
 
-	const periksaFisik = () =>
-		Object.fromEntries(
-			opname!.item.map((i, n) => {
-				const isian = fisik[i.barangId] ?? '';
-				const pesan =
-					angkaAmbigu(isian) ??
-					(terbaca(isian) === undefined ? 'Angka nol atau lebih, paling banyak dua desimal' : null);
-				return [`item[${n}].qtyFisik`, pesan];
-			})
-		);
+	let cariItem = $state('');
+	let saringHasil = $state('');
+	let halamanItem = $state(1);
+	let ukuranItem = $state(20);
+
+	const hasilHitung = (i: OpnameItem) => selisih(i).split(' ')[0] || 'Belum dihitung';
+
+	let cocok = $derived(
+		(opname?.item ?? [])
+			.map((i, n) => ({ i, n }))
+			.filter(
+				({ i }) =>
+					i.barangNama.toLowerCase().includes(cariItem.trim().toLowerCase()) &&
+					(!saringHasil || hasilHitung(i) === saringHasil)
+			)
+	);
+	let tampil = $derived(potong(cocok, halamanItem, ukuranItem));
+
+	const lembar = () => ({
+		judul: `${judul} ${unit(opname!.unitId)}`,
+		kolom: ['Barang', 'Satuan', 'Stok buku', 'Fisik', 'Selisih'],
+		baris: cocok.map(({ i }) => {
+			const isi = bisaIsi ? terbaca(fisik[i.barangId] ?? '') : i.qtyFisik;
+			return [
+				i.barangNama,
+				i.satuanDasar,
+				Number(i.qtyBuku),
+				isi ? Number(isi) : 'Belum dihitung',
+				selisih(i)
+			];
+		})
+	});
+
+	function periksaFisik() {
+		const galatFisik = opname!.item.map((i) => {
+			const isian = fisik[i.barangId] ?? '';
+			return (
+				angkaAmbigu(isian) ??
+				(terbaca(isian) === undefined ? 'Angka nol atau lebih, paling banyak dua desimal' : null)
+			);
+		});
+		const pertama = galatFisik.findIndex(Boolean);
+		// Baris yang salah harus tampil, sekalipun sedang tersaring atau di halaman lain.
+		if (pertama >= 0) {
+			cariItem = '';
+			saringHasil = '';
+			halamanItem = Math.floor(pertama / ukuranItem) + 1;
+		}
+		return Object.fromEntries(galatFisik.map((pesan, n) => [`item[${n}].qtyFisik`, pesan]));
+	}
 
 	async function simpan() {
 		tersimpan = '';
@@ -175,9 +219,22 @@
 
 <svelte:head><title>{judul} - SIMDIA</title></svelte:head>
 
-<p><a href="/opname">Kembali ke daftar opname</a></p>
-
-<h1>{judul}</h1>
+<KepalaHalaman
+	{judul}
+	induk={{ href: '/opname', label: 'Daftar opname' }}
+	lencana={opname
+		? {
+				teks: NAMA_STATUS_OPNAME[opname.status],
+				nada: opname.status === 'SAH' ? 'baik' : opname.status === 'DRAF' ? 'peringatan' : 'buruk'
+			}
+		: undefined}
+>
+	{#snippet aksi()}
+		{#if opname?.status === 'SAH' && sesi.punya('opname:kelola')}
+			<button type="button" class="bahaya" onclick={() => (alasan = '')}>Batalkan opname</button>
+		{/if}
+	{/snippet}
+</KepalaHalaman>
 
 {#if galat}
 	<p role="alert">{galat}</p>
@@ -186,22 +243,30 @@
 	<p role="status">Memuat data...</p>
 {:else}
 	{@const o = opname}
-	<dl>
-		<dt>Unit kerja</dt>
-		<dd>{unit(o.unitId)}</dd>
-		<dt>Tanggal opname</dt>
-		<dd>{o.tanggal}</dd>
-		<dt>Status</dt>
-		<dd>{NAMA_STATUS_OPNAME[o.status]}</dd>
-		{#if o.nomorBa}
-			<dt>Nomor berita acara</dt>
-			<dd>{o.nomorBa}</dd>
-		{/if}
-		{#if o.alasanBatal}
-			<dt>Alasan batal</dt>
-			<dd>{o.alasanBatal}</dd>
-		{/if}
-	</dl>
+	<div class="ringkasan">
+		<dl class="rinci">
+			<div>
+				<dt>Unit kerja</dt>
+				<dd>{unit(o.unitId)}</dd>
+			</div>
+			<div>
+				<dt>Tanggal opname</dt>
+				<dd>{tanggalPendek(o.tanggal)}</dd>
+			</div>
+			{#if o.nomorBa}
+				<div>
+					<dt>Nomor berita acara</dt>
+					<dd>{o.nomorBa}</dd>
+				</div>
+			{/if}
+			{#if o.alasanBatal}
+				<div>
+					<dt>Alasan batal</dt>
+					<dd>{o.alasanBatal}</dd>
+				</div>
+			{/if}
+		</dl>
+	</div>
 
 	{#snippet tabel(errors: Record<string, string>)}
 		{#if !o.item.length}
@@ -221,7 +286,7 @@
 						</tr>
 					</thead>
 					<tbody>
-						{#each o.item as i, n (i.barangId)}
+						{#each tampil.baris as { i, n } (i.barangId)}
 							{@const salah = errors[`item[${n}].qtyFisik`]}
 							<tr>
 								<th scope="row">{i.barangNama}</th>
@@ -269,10 +334,47 @@
 					</tbody>
 				</table>
 			</div>
+			{#if !cocok.length}<p role="status">Tidak ada barang yang cocok dengan saringan.</p>{/if}
+			<Paginasi
+				judul="Hitung fisik"
+				halaman={tampil.halaman}
+				jumlahHalaman={tampil.jumlahHalaman}
+				total={cocok.length}
+				ukuran={ukuranItem}
+				onhalaman={(h) => (halamanItem = h)}
+				onukuran={(u) => {
+					ukuranItem = u;
+					halamanItem = 1;
+				}}
+			/>
 		{/if}
 	{/snippet}
 
 	<p role="status">{tersimpan}</p>
+
+	{#if o.item.length}
+		<div class="alat tak-cetak" role="search" aria-label="Saring hitung fisik">
+			<input
+				type="search"
+				aria-label="Cari barang"
+				placeholder="Cari barang"
+				bind:value={cariItem}
+				oninput={() => (halamanItem = 1)}
+			/>
+			<select
+				aria-label="Saring selisih"
+				bind:value={saringHasil}
+				onchange={() => (halamanItem = 1)}
+			>
+				<option value="">Selisih: semua</option>
+				<option>Sesuai</option>
+				<option>Lebih</option>
+				<option>Kurang</option>
+				<option>Belum dihitung</option>
+			</select>
+			<div class="kanan"><MenuEkspor {lembar} mati={!cocok.length} /></div>
+		</div>
+	{/if}
 
 	{#if bisaIsi}
 		<div class="hitung">
@@ -304,9 +406,6 @@
 				Selisih dicatat sebagai transaksi koreksi bernomor {o.nomorBa}.
 				<a href="/transaksi">Lihat daftar transaksi</a>
 			</p>
-			{#if sesi.punya('opname:kelola')}
-				<button type="button" onclick={() => (alasan = '')}>Batalkan opname</button>
-			{/if}
 		{:else if o.status === 'BATAL'}
 			<p>Transaksi koreksi bernomor {o.nomorBa} sudah dibatalkan.</p>
 		{/if}
@@ -353,22 +452,38 @@
 </Dialog>
 
 <style>
-	dt {
-		font-weight: 600;
+	.ringkasan {
+		margin-bottom: 1.25rem;
+		padding: 1.25rem;
+		background: var(--permukaan);
+		border: 1px solid var(--garis);
+		border-radius: var(--radius-kartu);
+		box-shadow: var(--bayang);
 	}
 
-	dd {
-		margin: 0 0 0.5rem;
-		overflow-wrap: anywhere;
+	.alat {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin-bottom: 0.75rem;
+	}
+
+	.alat > input,
+	.alat > select {
+		flex: 0 1 16rem;
+		min-width: 0;
+	}
+
+	.kanan {
+		margin-left: auto;
+	}
+
+	.hitung :global(form) {
+		max-width: none;
 	}
 
 	.gulung {
 		overflow-x: auto;
-	}
-
-	.hitung,
-	table {
-		max-width: 56rem;
 	}
 
 	table {
@@ -381,11 +496,11 @@
 		padding: 0.5rem 0.75rem;
 		text-align: left;
 		vertical-align: top;
-		border-bottom: 1px solid #c4c4c4;
+		border-bottom: 1px solid var(--garis);
 	}
 
 	thead th {
-		background: #f2f2f2;
+		background: var(--permukaan-redup);
 		white-space: nowrap;
 	}
 
@@ -393,7 +508,7 @@
 		font-weight: 400;
 	}
 
-	select {
+	td select {
 		display: block;
 		width: 100%;
 		max-width: 24rem;
@@ -401,9 +516,9 @@
 		margin-top: 0.25rem;
 		font: inherit;
 		color: inherit;
-		background: #ffffff;
-		border: 1px solid #595959;
-		border-radius: 4px;
+		background: var(--permukaan);
+		border: 1px solid var(--teks-redup);
+		border-radius: var(--radius);
 	}
 
 	.sumber {
@@ -411,28 +526,45 @@
 		font-size: 0.875rem;
 	}
 
-	input {
+	td input {
 		width: 8rem;
 		min-height: 2.75rem;
 		padding: 0.5rem 0.75rem;
 		font: inherit;
 		color: inherit;
-		border: 1px solid #595959;
-		border-radius: 4px;
+		border: 1px solid var(--teks-redup);
+		border-radius: var(--radius);
 	}
 
 	[aria-invalid='true'] {
-		border: 2px solid #a4000f;
+		border: 2px solid var(--bahaya);
 	}
 
 	.salah {
 		margin: 0.25rem 0 0;
 		font-size: 0.875rem;
-		color: #a4000f;
+		color: var(--bahaya);
 	}
 
 	.pengesahan {
 		margin-top: 1.5rem;
 		text-align: right;
+	}
+
+	/* Di ponsel, kolom Fisik harus terlihat utuh saat menghitung di gudang. */
+	@media (max-width: 40rem) {
+		.alat > input,
+		.alat > select {
+			flex-basis: 100%;
+		}
+
+		th,
+		td {
+			padding: 0.5rem 0.375rem;
+		}
+
+		td input {
+			width: 5rem;
+		}
 	}
 </style>

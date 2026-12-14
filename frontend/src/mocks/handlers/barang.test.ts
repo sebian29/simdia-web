@@ -41,6 +41,22 @@ describe('kodefikasi', () => {
 		expect(enam[0].punyaAnak).toBe(false);
 	});
 
+	test('pemilih barang hanya menerima kode tingkat 7 aktif di bawah 1.1.7', async () => {
+		sebagai('p-pengguna');
+		const pilihan = (cari?: string) =>
+			ambil(api.GET('/api/kode-barang', { params: { query: { untukBarang: true, cari } } }));
+
+		const semua = await pilihan();
+		expect(semua.length).toBeGreaterThan(0);
+		expect(semua.every((k) => k.level === 7 && k.kode.startsWith('1.1.7.'))).toBe(true);
+		expect((await pilihan('HVS')).map((k) => k.id)).toContain(HVS);
+		expect(await pilihan('persediaan')).toEqual([]);
+
+		// Induk nonaktif menyembunyikan seluruh cabangnya.
+		simpul('1.1.7.01.03.02').aktif = false;
+		expect((await pilihan('HVS')).map((k) => k.id)).not.toContain(HVS);
+	});
+
 	test('tanpa sesi 401, tanpa hak ubah 403', async () => {
 		await expect(anak()).rejects.toMatchObject({ status: 401 });
 

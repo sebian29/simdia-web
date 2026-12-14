@@ -4,33 +4,39 @@
 	import { ambil, api, GalatApi } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.d.ts';
 	import { sesi } from '#lib/auth.svelte.ts';
-	import { Daftar } from '#lib/daftar.svelte.ts';
+	import { Daftar, semuaBaris } from '#lib/daftar.svelte.ts';
 	import Isian from '#lib/komponen/Isian.svelte';
+	import KepalaHalaman from '#lib/komponen/KepalaHalaman.svelte';
 	import Tabel, { type Kolom } from '#lib/komponen/Tabel.svelte';
+	import { tanggalPendek } from '#lib/periode.ts';
 	import { LABEL_JENIS } from '#lib/transaksi.ts';
 	import { namaUnit } from '#lib/unit.ts';
 
 	type Transaksi = components['schemas']['Transaksi'];
 
-	let cari = $state('');
-	let kataDicari = '';
-	const daftar = new Daftar<Transaksi>((halaman) =>
-		ambil(api.GET('/api/transaksi', { params: { query: { halaman, cari: kataDicari } } }))
+	const daftar = new Daftar<Transaksi>(() =>
+		semuaBaris((query) => ambil(api.GET('/api/transaksi', { params: { query } })))
 	);
 	let unit = $state.raw<(id: string) => string>((id) => id);
 	let galatUnit = $state('');
 
 	let kolom = $derived<Kolom<Transaksi>[]>([
-		{ judul: 'Tanggal', isi: (t) => t.tanggal },
+		{ judul: 'Tanggal', saring: 'tanggal', isi: (t) => t.tanggal, tampil: (t) => tanggalPendek(t.tanggal) },
 		{ judul: 'Nomor dokumen', isi: (t) => t.nomorDokumen },
-		{ judul: 'Jenis', isi: (t) => LABEL_JENIS[t.jenis] },
+		{ judul: 'Jenis', saring: 'pilihan', isi: (t) => LABEL_JENIS[t.jenis] },
 		{
 			judul: 'Unit',
+			saring: 'pilihan',
 			isi: (t) =>
 				t.unitTujuanId ? `${unit(t.unitId)} ke ${unit(t.unitTujuanId)}` : unit(t.unitId)
 		},
-		{ judul: 'Total', isi: (t) => rupiah(t.total) },
-		{ judul: 'Status', isi: (t) => (t.status === 'AKTIF' ? 'Aktif' : 'Dibatalkan') }
+		{ judul: 'Total', isi: (t) => rupiah(t.total), angka: (t) => Number(t.total) },
+		{
+			judul: 'Status',
+			saring: 'pilihan',
+			isi: (t) => (t.status === 'AKTIF' ? 'Aktif' : 'Dibatalkan'),
+			nada: (t) => (t.status === 'AKTIF' ? 'baik' : 'buruk')
+		}
 	]);
 
 	onMount(async () => {
@@ -46,24 +52,13 @@
 
 <svelte:head><title>Transaksi - SIMDIA</title></svelte:head>
 
-<h1>Transaksi</h1>
-
-<form
-	class="cari"
-	role="search"
-	onsubmit={(event) => {
-		event.preventDefault();
-		kataDicari = cari.trim();
-		daftar.muat(1);
-	}}
->
-	<Isian label="Cari nomor dokumen, jenis, atau barang" name="cari" opsional bind:value={cari} />
-	<button type="submit">Cari</button>
-</form>
-
-{#if sesi.punya('transaksi:buat')}
-	<p><a href="/transaksi/baru">Transaksi baru</a></p>
-{/if}
+<KepalaHalaman judul="Transaksi">
+	{#snippet aksi()}
+		{#if sesi.punya('transaksi:buat')}
+			<a class="tombol utama" href="/transaksi/baru">Transaksi baru</a>
+		{/if}
+	{/snippet}
+</KepalaHalaman>
 
 {#if galatUnit}<p role="alert">{galatUnit}</p>{/if}
 
@@ -73,29 +68,13 @@
 
 <Tabel
 	judul="Daftar transaksi"
+	labelCari="Cari nomor dokumen, jenis, atau barang"
+	cariTambahan={(t) => t.item.map((i) => i.barangNama).join(' ')}
 	{kolom}
 	data={daftar.data}
-	total={daftar.total}
-	halaman={daftar.halaman}
-	onhalaman={(halaman) => daftar.muat(halaman)}
 	memuat={daftar.memuat}
 	galat={daftar.galat}
 	onulang={() => daftar.muat()}
 	kosong="Belum ada transaksi yang cocok"
 	aksi={rincian}
 />
-
-<style>
-	.cari {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: flex-end;
-		gap: 0.5rem;
-		max-width: 32rem;
-	}
-
-	.cari :global(.isian) {
-		flex: 1 1 14rem;
-		margin: 0;
-	}
-</style>

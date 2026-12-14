@@ -41,3 +41,12 @@ export function semesterBerakhirTerakhir(hariIni: string): { tahun: number; seme
 	const { tahun, semester } = semesterDari(hariIni);
 	return semester === 2 ? { tahun, semester: 1 } : { tahun: tahun - 1, semester: 2 };
 }
+
+/** YYYY-MM-DD menjadi "14 Des 2026" untuk tampilan tabel. */
+export const tanggalPendek = (iso: string) =>
+	new Date(`${iso}T00:00:00Z`).toLocaleDateString('id-ID', {
+		day: 'numeric',
+		month: 'short',
+		year: 'numeric',
+		timeZone: 'UTC'
+	});

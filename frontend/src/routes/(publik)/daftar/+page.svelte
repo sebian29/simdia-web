@@ -95,4 +95,4 @@
 	</form>
 {/if}
 
-<p><a href="/masuk">Masuk</a></p>
+<p>Sudah punya akun? <a href="/masuk">Masuk</a></p>

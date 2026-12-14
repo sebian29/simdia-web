@@ -2,21 +2,16 @@
 	import { onMount } from 'svelte';
 	import { ambil, api } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.d.ts';
-	import { Daftar } from '#lib/daftar.svelte.ts';
+	import { Daftar, semuaBaris } from '#lib/daftar.svelte.ts';
 	import Dialog from '#lib/komponen/Dialog.svelte';
-	import Isian from '#lib/komponen/Isian.svelte';
+	import KepalaHalaman from '#lib/komponen/KepalaHalaman.svelte';
 	import Tabel, { type Kolom } from '#lib/komponen/Tabel.svelte';
 
 	type Audit = components['schemas']['Audit'];
 
-	let saringan = $state({ dari: '', sampai: '', pelaku: '', aksi: '' });
-	// Saringan baru berlaku setelah "Terapkan", juga saat pindah halaman.
-	let diterapkan = { ...saringan };
-
-	const daftar = new Daftar<Audit>((halaman) => {
-		const terisi = Object.fromEntries(Object.entries(diterapkan).filter(([, isi]) => isi));
-		return ambil(api.GET('/api/audit', { params: { query: { ...terisi, halaman } } }));
-	});
+	const daftar = new Daftar<Audit>(() =>
+		semuaBaris((query) => ambil(api.GET('/api/audit', { params: { query } })))
+	);
 
 	let dipilih = $state<Audit | null>(null);
 
@@ -29,10 +24,21 @@
 		});
 
 	const kolom: Kolom<Audit>[] = [
-		{ judul: 'Waktu (WIB)', isi: waktu },
-		{ judul: 'Pelaku', isi: (a) => a.pelaku },
-		{ judul: 'Aksi', isi: (a) => a.aksi },
-		{ judul: 'Objek', isi: (a) => [a.objek, a.objekId].filter(Boolean).join(' ') },
+		{
+			judul: 'Waktu (WIB)',
+			isi: waktu,
+			saring: 'tanggal',
+			// Sama dengan zona waktu yang ditampilkan.
+			tanggal: (a) => new Date(a.waktu).toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' })
+		},
+		{ judul: 'Pelaku', saring: 'pilihan', isi: (a) => a.pelaku },
+		{ judul: 'Aksi', saring: 'pilihan', isi: (a) => a.aksi },
+		{
+			judul: 'Objek',
+			isi: (a) => [a.objek, a.objekId].filter(Boolean).join(' '),
+			// Awal id cukup untuk membedakan baris; lengkapnya ada di dialog dan ekspor.
+			tampil: (a) => [a.objek, a.objekId?.slice(0, 8)].filter(Boolean).join(' ')
+		},
 		{ judul: 'Alamat IP', isi: (a) => a.ip }
 	];
 
@@ -45,30 +51,12 @@
 
 <svelte:head><title>Log audit - SIMDIA</title></svelte:head>
 
-<h1>Log audit</h1>
-
-<form
-	role="search"
-	onsubmit={(event) => {
-		event.preventDefault();
-		diterapkan = { ...saringan };
-		daftar.muat(1);
-	}}
->
-	<Isian label="Dari tanggal" name="dari" type="date" opsional bind:value={saringan.dari} />
-	<Isian label="Sampai tanggal" name="sampai" type="date" opsional bind:value={saringan.sampai} />
-	<Isian label="Pelaku" name="pelaku" opsional bind:value={saringan.pelaku} />
-	<Isian label="Kode aksi" name="aksi" opsional bind:value={saringan.aksi} />
-	<button type="submit">Terapkan</button>
-</form>
+<KepalaHalaman judul="Log audit" />
 
 <Tabel
 	judul="Catatan audit"
 	{kolom}
 	data={daftar.data}
-	total={daftar.total}
-	halaman={daftar.halaman}
-	onhalaman={(halaman) => daftar.muat(halaman)}
 	memuat={daftar.memuat}
 	galat={daftar.galat}
 	onulang={() => daftar.muat()}
@@ -92,6 +80,7 @@
 >
 	{#if dipilih}
 		<p>Pelaku: {dipilih.pelaku}</p>
+		<p>Objek: {[dipilih.objek, dipilih.objekId].filter(Boolean).join(' ') || '-'}</p>
 		<h3>Sebelum</h3>
 		<pre>{nilai(dipilih.sebelum)}</pre>
 		<h3>Sesudah</h3>
@@ -100,19 +89,6 @@
 </Dialog>
 
 <style>
-	form {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: flex-end;
-		gap: 0.75rem;
-	}
-
-	form :global(.isian) {
-		flex: 1 1 10rem;
-		max-width: 16rem;
-		margin: 0;
-	}
-
 	h3 {
 		margin: 0.75rem 0 0.25rem;
 		font-size: 1rem;

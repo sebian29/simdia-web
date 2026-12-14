@@ -59,6 +59,8 @@ info:
     - Menonaktifkan unit yang membuat pelaku kehilangan `unit:kelola` atas unit itu ditolak 422 `MENGUNCI_DIRI`.
     - Unit dan kode barang tidak dihapus, hanya dinonaktifkan. Simpul baru tidak boleh berada di bawah induk
       nonaktif. `kodeLokasi` unit dan kode barang unik (409 `KODE_GANDA`).
+    - `satuanDasar` dan satuan konversi barang harus nama satuan aktif di master `/api/satuan`; yang sudah
+      melekat pada barang itu tetap diterima.
     - Kode barang harus kode induk ditambah satu segmen angka, paling dalam tingkat 7. Kode yang sudah punya
       turunan atau barang tidak bisa diganti (409 `STATUS_TIDAK_SESUAI`).
     - Barang hanya di bawah simpul tingkat 7 berawalan `1.1.7.` yang cabangnya aktif. `nusp` berurut per kode.
@@ -136,6 +138,7 @@ tags:
   - name: peran
   - name: unit
   - name: kode-barang
+  - name: satuan
   - name: barang
   - name: transaksi
   - name: stok
@@ -225,6 +228,26 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Saya' }
+        '401': { $ref: '#/components/responses/Galat401' }
+    patch:
+      tags: [auth]
+      operationId: ubahSaya
+      summary: Mengubah foto dan preferensi tampilan akun sendiri
+      security:
+        - sesi: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProfilInput' }
+      responses:
+        '200':
+          description: Profil sesudah diubah
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Saya' }
+        '400': { $ref: '#/components/responses/Galat400' }
         '401': { $ref: '#/components/responses/Galat401' }
 
   /api/auth/lupa-password:
@@ -610,12 +633,24 @@ paths:
       tags: [kode-barang]
       operationId: daftarKodeBarang
       summary: Anak langsung dari satu simpul; tanpa parentId berarti simpul akar
+      description: |
+        Dengan `cari`, `parentId` diabaikan: balasannya simpul di semua tingkat yang kode atau namanya
+        memuat teks itu (tanpa membedakan huruf besar), paling banyak 100, urut menurut kode.
+
+        Dengan `untukBarang=true`, `parentId` juga diabaikan: balasannya hanya kode yang boleh dipakai
+        barang baru (tingkat 7 di bawah 1.1.7, aktif beserta semua induknya), bisa dipersempit dengan
+        `cari`, paling banyak 100.
       x-hak: ['kodefikasi:baca']
       parameters:
         - name: parentId
           in: query
           required: false
           schema: { $ref: '#/components/schemas/Id' }
+        - { $ref: '#/components/parameters/Cari' }
+        - name: untukBarang
+          in: query
+          required: false
+          schema: { type: boolean }
       responses:
         '200':
           description: Simpul anak, urut menurut kode
@@ -709,6 +744,77 @@ paths:
         '401': { $ref: '#/components/responses/Galat401' }
         '403': { $ref: '#/components/responses/Galat403' }
         '422': { $ref: '#/components/responses/Galat422' }
+
+  /api/satuan:
+    get:
+      tags: [satuan]
+      operationId: daftarSatuan
+      summary: Master satuan barang, urut menurut nama
+      x-hak: ['barang:baca']
+      responses:
+        '200':
+          description: Seluruh satuan, termasuk yang nonaktif
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SatuanBarang' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+    post:
+      tags: [satuan]
+      operationId: buatSatuan
+      summary: Menambah satuan; nama unik tanpa membedakan huruf besar (409 `KODE_GANDA`)
+      x-hak: ['kodefikasi:kelola']
+      security:
+        - sesi: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SatuanBarangInput' }
+      responses:
+        '201':
+          description: Satuan dibuat
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SatuanBarang' }
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '409': { $ref: '#/components/responses/Galat409' }
+
+  /api/satuan/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    patch:
+      tags: [satuan]
+      operationId: ubahSatuan
+      summary: Mengubah nama atau status aktif
+      description: |
+        Satuan yang sudah dipakai barang tidak bisa diganti namanya (409 `STATUS_TIDAK_SESUAI`);
+        nonaktifkan saja. Satuan nonaktif tidak bisa dipilih untuk pemakaian baru.
+      x-hak: ['kodefikasi:kelola']
+      security:
+        - sesi: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SatuanBarangUbah' }
+      responses:
+        '200':
+          description: Satuan diubah
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SatuanBarang' }
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '404': { $ref: '#/components/responses/Galat404' }
+        '409': { $ref: '#/components/responses/Galat409' }
 
   /api/barang:
     get:
@@ -1441,7 +1547,7 @@ components:
 
     Saya:
       type: object
-      required: [id, nama, email, peran, hak, wajibGantiPassword]
+      required: [id, nama, email, nip, peran, hak, wajibGantiPassword, foto, preferensi]
       properties:
         id: { $ref: '#/components/schemas/Id' }
         nama: { type: string }
@@ -1456,6 +1562,27 @@ components:
         wajibGantiPassword:
           type: boolean
           description: true selama password awal belum diganti; endpoint lain terkunci (lihat Wajib ganti password)
+        nip: { $ref: '#/components/schemas/Nip' }
+        foto:
+          type: [string, 'null']
+          description: Foto profil sebagai data URL gambar (JPEG, PNG, atau WebP); null bila belum ada
+        preferensi: { $ref: '#/components/schemas/Preferensi' }
+
+    Preferensi:
+      type: object
+      description: Tampilan aplikasi, disimpan per pengguna
+      required: [tema, aksen, padat]
+      properties:
+        tema: { type: string, enum: [sistem, terang, gelap] }
+        aksen: { type: string, enum: [hijau, biru, ungu, jingga] }
+        padat: { type: boolean, description: true untuk jarak baris yang rapat }
+
+    ProfilInput:
+      type: object
+      description: Hanya isian yang dikirim yang diubah
+      properties:
+        foto: { type: [string, 'null'], maxLength: 200000 }
+        preferensi: { $ref: '#/components/schemas/Preferensi' }
 
     LoginInput:
       type: object
@@ -1634,6 +1761,23 @@ components:
       properties:
         jumlah: { type: integer, minimum: 0, description: Banyaknya simpul yang masuk }
 
+    SatuanBarang:
+      type: object
+      required: [id, nama, aktif]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        nama: { type: string, minLength: 1 }
+        aktif: { type: boolean }
+    SatuanBarangInput:
+      type: object
+      required: [nama]
+      properties:
+        nama: { type: string, minLength: 1 }
+    SatuanBarangUbah:
+      type: object
+      properties:
+        nama: { type: string, minLength: 1 }
+        aktif: { type: boolean }
     Satuan:
       type: object
       required: [satuan, faktor]

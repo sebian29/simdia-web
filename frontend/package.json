@@ -36,6 +36,10 @@
     }
   },
   "dependencies": {
-    "openapi-fetch": "^0.17.0"
+    "@fontsource-variable/geist": "^5.3.1",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
+    "openapi-fetch": "^0.17.0",
+    "write-excel-file": "^4.1.13"
   }
 }

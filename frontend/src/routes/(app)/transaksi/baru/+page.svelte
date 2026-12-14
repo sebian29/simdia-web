@@ -14,7 +14,7 @@
 	import type { components } from '#lib/api/schema.d.ts';
 	import { sesi } from '#lib/auth.svelte.ts';
 	import { semuaBaris } from '#lib/daftar.svelte.ts';
-	import BarisBarang, { type HitunganBaris, type IsianBaris } from '#lib/komponen/BarisBarang.svelte';
+	import BarisBarang, { type HitunganBaris, type IsianBaris, type PosisiStok } from '#lib/komponen/BarisBarang.svelte';
 	import BiayaPerolehan, { type IsianBiaya } from '#lib/komponen/BiayaPerolehan.svelte';
 	import Formulir from '#lib/komponen/Formulir.svelte';
 	import Isian from '#lib/komponen/Isian.svelte';
@@ -32,6 +32,7 @@
 	} from '#lib/transaksi.ts';
 	import { cabangAktif } from '#lib/pohon.ts';
 	import { cekWajib } from '#lib/validasi.ts';
+	import KepalaHalaman from '#lib/komponen/KepalaHalaman.svelte';
 
 	type Skema = components['schemas'];
 
@@ -135,6 +136,28 @@
 			) ?? null
 	);
 
+	// Sisa stok untuk pengeluaran; dimuat ulang saat unit atau tanggal diganti.
+	let sisa = $state.raw<Omit<PosisiStok, 'diminta'> | null>(null);
+	let permintaanStok = 0;
+	const muatStok = (unitId: string, tanggal: string) =>
+		semuaBaris((query) =>
+			ambil(api.GET('/api/stok', { params: { query: { ...query, unitId, tanggal } } }))
+		).then((baris) => new Map(baris.map((s) => [s.barangId, s])));
+
+	$effect(() => {
+		const { unitId, tanggal } = kepala;
+		const nomor = ++permintaanStok;
+		sisa = null;
+		if (masuk || !unitId || !tanggal) return;
+		const mundur = tanggal < hariIni();
+		muat(async () => {
+			const padaTanggal = await muatStok(unitId, tanggal);
+			const kini = mundur ? await muatStok(unitId, hariIni()) : padaTanggal;
+			// Jawaban untuk pilihan lama dibuang.
+			if (nomor === permintaanStok) sisa = { tanggal, mundur, padaTanggal, kini };
+		});
+	});
+
 	/** Teks isian menjadi seperseratus; null bila bukan angka. */
 	const angka = (isian: string) => {
 		const desimal = keDesimal(isian);
@@ -193,6 +216,16 @@
 				? aman(hasil.reduce((a, h) => a + h.nilai!, 0))
 				: null
 		};
+	});
+
+	let stok = $derived.by((): PosisiStok | null => {
+		if (!sisa) return null;
+		const diminta = new Map<string, number>();
+		baris.forEach((b, i) => {
+			const qty = hitungan.baris[i].qtyDasar ?? 0;
+			diminta.set(b.barangId, (diminta.get(b.barangId) ?? 0) + qty);
+		});
+		return { ...sisa, diminta };
 	});
 
 	/** Pembagian manual dimulai dari pembagian otomatis yang sedang tampil. */
@@ -308,7 +341,7 @@
 
 <svelte:head><title>Transaksi baru - SIMDIA</title></svelte:head>
 
-<h1>Transaksi baru</h1>
+<KepalaHalaman judul="Transaksi baru" induk={{ href: '/transaksi', label: 'Daftar transaksi' }} />
 
 {#if !sesi.punya('transaksi:buat')}
 	<p role="alert">Anda tidak berhak mencatat transaksi.</p>
@@ -386,6 +419,7 @@
 							{daftarBarang}
 							{opsiAsal}
 							{manual}
+							{stok}
 							hitungan={hitungan.baris[i]}
 							galat={(isian) => errors[`item[${i}].${isian}`]}
 							onhapus={baris.length > 1 ? () => baris.splice(i, 1) : undefined}

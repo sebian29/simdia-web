@@ -13,13 +13,14 @@ test('tiap hak membuka menunya, dalam urutan menu', () => {
 		['/laporan', 'laporan:baca'],
 		['/barang', 'barang:baca'],
 		['/kodefikasi', 'kodefikasi:baca'],
+		['/satuan', 'barang:baca'],
 		['/unit', 'unit:baca'],
 		['/pengguna', 'pengguna:baca'],
 		['/peran', 'peran:kelola'],
 		['/audit', 'audit:baca'],
 		['/periode', 'periode:kelola']
 	];
-	const semuaHakTerbalik = pasangan.map(([, hak]) => hak).reverse();
+	const semuaHakTerbalik = [...new Set(pasangan.map(([, hak]) => hak))].reverse();
 
 	expect(menuUntuk(semuaHakTerbalik).map((m) => [m.href, m.hak])).toEqual(pasangan);
 });

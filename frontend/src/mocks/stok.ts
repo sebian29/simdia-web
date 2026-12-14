@@ -9,39 +9,55 @@ type Item = components['schemas']['TransaksiItem'];
 
 export type Sumber = Map<string, { transaksi: Transaksi; item: Item }>;
 
-/** Kejadian satu barang dari transaksi aktif; urutan mengikuti urutan catat. */
-export function kejadianBarang(daftar: Transaksi[], barangId: string) {
-	const kejadian: Kejadian[] = [];
-	const sumber: Sumber = new Map();
+export type StokBarang = { kejadian: Kejadian[]; sumber: Sumber };
+
+function kejadianBaris(transaksi: Transaksi, item: Item, urutan: number): Kejadian {
+	const dasar = {
+		id: item.id,
+		urutan,
+		tanggal: transaksi.tanggal,
+		unitId: transaksi.unitId,
+		qty: keSen(item.qtyDasar)
+	};
+	if (adalahMasuk(transaksi.jenis)) {
+		return {
+			...dasar,
+			jenis: 'MASUK',
+			// Tanpa harga isian, nilai tersimpan adalah hasil hitungan dan tidak dipakai lagi.
+			nilai: item.hargaSatuan === undefined ? undefined : keSen(item.nilai),
+			koreksi: transaksi.jenis === 'KOREKSI_TAMBAH',
+			asalKejadianId: item.asalItemId
+		};
+	}
+	return transaksi.jenis === 'TRANSFER'
+		? { ...dasar, jenis: 'TRANSFER', unitTujuanId: transaksi.unitTujuanId }
+		: { ...dasar, jenis: 'KELUAR' };
+}
+
+/**
+ * Kejadian transaksi aktif per barang; urutan mengikuti urutan catat. `hanya` membatasi ke satu
+ * barang tanpa menyusun yang lain.
+ */
+export function kelompokKejadian(daftar: Transaksi[], hanya?: string): Map<string, StokBarang> {
+	const hasil = new Map<string, StokBarang>();
 	let urutan = 0;
 	for (const transaksi of daftar) {
 		if (transaksi.status !== 'AKTIF') continue;
 		for (const item of transaksi.item) {
 			urutan++;
-			if (item.barangId !== barangId) continue;
-			sumber.set(item.id, { transaksi, item });
-			const dasar = {
-				id: item.id,
-				urutan,
-				tanggal: transaksi.tanggal,
-				unitId: transaksi.unitId,
-				qty: keSen(item.qtyDasar)
-			};
-			if (adalahMasuk(transaksi.jenis)) {
-				kejadian.push({
-					...dasar,
-					jenis: 'MASUK',
-					// Tanpa harga isian, nilai tersimpan adalah hasil hitungan dan tidak dipakai lagi.
-					nilai: item.hargaSatuan === undefined ? undefined : keSen(item.nilai),
-					koreksi: transaksi.jenis === 'KOREKSI_TAMBAH',
-					asalKejadianId: item.asalItemId
-				});
-			} else if (transaksi.jenis === 'TRANSFER') {
-				kejadian.push({ ...dasar, jenis: 'TRANSFER', unitTujuanId: transaksi.unitTujuanId });
-			} else kejadian.push({ ...dasar, jenis: 'KELUAR' });
+			if (hanya !== undefined && item.barangId !== hanya) continue;
+			let stok = hasil.get(item.barangId);
+			if (!stok) hasil.set(item.barangId, (stok = { kejadian: [], sumber: new Map() }));
+			stok.sumber.set(item.id, { transaksi, item });
+			stok.kejadian.push(kejadianBaris(transaksi, item, urutan));
 		}
 	}
-	return { kejadian, sumber };
+	return hasil;
+}
+
+/** Kejadian satu barang dari transaksi aktif. */
+export function kejadianBarang(daftar: Transaksi[], barangId: string): StokBarang {
+	return kelompokKejadian(daftar, barangId).get(barangId) ?? { kejadian: [], sumber: new Map() };
 }
 
 /** Sisa lapisan semua unit setelah kejadian yang tanggalnya lolos `sampai`. */
@@ -53,8 +69,8 @@ export function sisaLapisan(kejadian: Kejadian[], sampai: (tanggal: string) => b
 export const idAsal = (lapisanId: string) => lapisanId.split('/').at(-1)!;
 
 /** Jumlah stok satu barang di satu unit pada akhir `tanggal`, seperseratus. */
-export function qtyUnit(daftar: Transaksi[], barangId: string, unitId: string, tanggal: string) {
-	return sisaLapisan(kejadianBarang(daftar, barangId).kejadian, (t) => t <= tanggal)
+export function qtyUnit(kejadian: Kejadian[], unitId: string, tanggal: string) {
+	return sisaLapisan(kejadian, (t) => t <= tanggal)
 		.filter((s) => s.unitId === unitId)
 		.reduce((a, s) => a + s.qty, 0);
 }

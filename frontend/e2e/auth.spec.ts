@@ -93,6 +93,7 @@ test('rute terlindung mengarahkan ke masuk lalu kembali, menu sesuai hak', async
 	await page.reload();
 	await expect(beranda(page)).toBeVisible();
 
+	await page.getByRole('button', { name: /^Akun / }).click();
 	await page.getByRole('button', { name: 'Keluar' }).click();
 	await expect(page).toHaveURL(/\/masuk$/);
 	await page.goto('/');

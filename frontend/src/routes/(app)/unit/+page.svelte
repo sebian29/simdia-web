@@ -6,9 +6,11 @@
 	import Dialog from '#lib/komponen/Dialog.svelte';
 	import Formulir from '#lib/komponen/Formulir.svelte';
 	import Isian from '#lib/komponen/Isian.svelte';
-	import Pohon from '#lib/komponen/Pohon.svelte';
-	import { susunPohon, turunan, type Simpul } from '#lib/pohon.ts';
+	import TabPilih from '#lib/komponen/TabPilih.svelte';
+	import Tabel, { type Kolom } from '#lib/komponen/Tabel.svelte';
+	import { turunan } from '#lib/pohon.ts';
 	import { cekWajib } from '#lib/validasi.ts';
+	import KepalaHalaman from '#lib/komponen/KepalaHalaman.svelte';
 
 	type Unit = components['schemas']['Unit'];
 	type Jenis = components['schemas']['JenisUnit'];
@@ -24,10 +26,11 @@
 	let daftar = $state.raw<Unit[] | null>(null);
 	let galat = $state('');
 	let terpilihId = $state('');
-	let pohon = $derived(susunPohon(daftar ?? []));
+	let tab = $state('');
+	let pesan = $state('');
+	let puncak = $derived(daftar?.find((u) => u.parentId === null));
 	let terpilih = $derived(daftar?.find((u) => u.id === terpilihId));
 	let kelola = $derived(sesi.punya('unit:kelola'));
-	let elemenPohon = $state<Pohon<Simpul<Unit>>>();
 
 	/** `id` null untuk unit baru; seluruhnya null bila dialog tertutup. */
 	let isian = $state<{
@@ -48,6 +51,37 @@
 	const tulis = (u: Unit) => `${u.kodeLokasi} ${u.nama}`;
 	const label = (u: Unit) => (u.aktif ? tulis(u) : `${tulis(u)} (nonaktif)`);
 	const namaUnit = (id: string | null) => daftar?.find((u) => u.id === id)?.nama ?? '-';
+
+	let tabPilihan = $derived([
+		{ nilai: '', teks: 'Semua', jumlah: daftar?.length ?? 0 },
+		...(Object.keys(JENIS) as Jenis[])
+			.map((j) => ({
+				nilai: j,
+				teks: JENIS[j],
+				jumlah: daftar?.filter((u) => u.jenis === j).length ?? 0
+			}))
+			.filter((p) => p.jumlah)
+	]);
+	let tampil = $derived(
+		daftar === null
+			? null
+			: daftar
+					.filter((u) => !tab || u.jenis === tab)
+					.sort((a, b) => a.kodeLokasi.localeCompare(b.kodeLokasi, 'id', { numeric: true }))
+	);
+
+	let kolom = $derived<Kolom<Unit>[]>([
+		{ judul: 'Kode lokasi', isi: (u) => u.kodeLokasi },
+		{ judul: 'Nama unit', isi: (u) => u.nama, klik: (u) => () => (terpilihId = u.id) },
+		{ judul: 'Jenis', isi: (u) => JENIS[u.jenis] },
+		{ judul: 'Induk', saring: 'pilihan', isi: (u) => namaUnit(u.parentId) },
+		{
+			judul: 'Status',
+			saring: 'pilihan',
+			isi: (u) => (u.aktif ? 'Aktif' : 'Nonaktif'),
+			nada: (u) => (u.aktif ? 'baik' : 'netral')
+		}
+	]);
 
 	async function muat() {
 		galat = '';
@@ -71,17 +105,19 @@
 			id: null,
 			parentId: induk.id,
 			indukAsal: induk.id,
-			jenis: 'SUB_UNIT',
+			jenis: induk.parentId === null ? 'PENGGUNA' : 'SUB_UNIT',
 			kodeLokasi: '',
 			nama: '',
 			punyaGudang: true,
 			aktif: true,
 			pejabat: []
 		};
+		terpilihId = '';
 	}
 
 	function bukaUbah(u: Unit) {
 		isian = { ...u, indukAsal: u.parentId, pejabat: u.pejabat.map(pejabatBaru) };
+		terpilihId = '';
 	}
 
 	const tutup = () => (isian = null);
@@ -129,70 +165,91 @@
 		// Memindahkan unit bisa mengubah cakupan sesi ini.
 		await sesi.muat();
 		await muat();
-		const induk = daftar?.find((u) => u.id === hasil.parentId);
-		if (induk) await elemenPohon?.buka({ ...induk, anak: [] });
-		terpilihId = hasil.id;
+		pesan = `${hasil.nama} disimpan`;
 		if (isian === ini) tutup();
 	}
 </script>
 
 <svelte:head><title>Unit kerja - SIMDIA</title></svelte:head>
 
-<h1>Unit kerja</h1>
+<KepalaHalaman judul="Unit kerja" uraian="Susunan unit beserta pejabat penanda tangannya.">
+	{#snippet aksi()}
+		{#if kelola && puncak}
+			<button type="button" class="utama" onclick={() => bukaTambah(puncak!)}>Tambah unit</button>
+		{/if}
+	{/snippet}
+</KepalaHalaman>
 
-{#if galat}
-	<p role="alert">{galat}</p>
-	<button type="button" onclick={muat}>Coba lagi</button>
-{:else if !daftar}
-	<p role="status">Memuat data...</p>
-{:else}
-	<div class="belah">
-		<div>
-			<Pohon
-				bind:this={elemenPohon}
-				judul="Unit kerja"
-				simpul={pohon}
-				{label}
-				terpilih={terpilihId}
-				onpilih={(u) => (terpilihId = u.id)}
-			/>
-		</div>
+<p role="status">{pesan}</p>
 
-		<section class="rincian" aria-label="Rincian unit">
-			{#if terpilih}
-				<h2>{terpilih.nama}</h2>
-				<dl>
-					<dt>Kode lokasi</dt>
-					<dd>{terpilih.kodeLokasi}</dd>
-					<dt>Jenis</dt>
-					<dd>{JENIS[terpilih.jenis]}</dd>
-					<dt>Induk</dt>
-					<dd>{namaUnit(terpilih.parentId)}</dd>
-					<dt>Gudang</dt>
-					<dd>{terpilih.punyaGudang ? 'Punya gudang' : 'Tanpa gudang'}</dd>
-					<dt>Status</dt>
-					<dd>{terpilih.aktif ? 'Aktif' : 'Nonaktif'}</dd>
-					<dt>Pejabat</dt>
-					{#each terpilih.pejabat as p, i (i)}
-						<dd>{p.jabatan}: {p.nama} (NIP {p.nip})</dd>
-					{:else}
-						<dd>Belum diisi</dd>
-					{/each}
-				</dl>
-				{#if kelola}
-					<div class="tindakan">
-						<button type="button" onclick={() => bukaUbah(terpilih!)}>Ubah</button>
-						{#if terpilih.aktif}
-							<button type="button" onclick={() => bukaTambah(terpilih!)}>Tambah sub unit</button>
-						{/if}
-					</div>
-				{/if}
-			{:else}
-				<p>Pilih unit untuk melihat rinciannya.</p>
-			{/if}
-		</section>
-	</div>
+{#if daftar}
+	<TabPilih label="Jenis unit" pilihan={tabPilihan} bind:nilai={tab} />
 {/if}
+
+{#snippet rinci(u: Unit)}
+	<button type="button" aria-label="Rincian {u.nama}" onclick={() => (terpilihId = u.id)}>
+		Rincian
+	</button>
+{/snippet}
+
+<Tabel
+	judul="Daftar unit kerja"
+	labelCari="Cari kode, nama, atau induk"
+	{kolom}
+	data={tampil}
+	memuat={!daftar && !galat}
+	{galat}
+	onulang={muat}
+	kosong="Belum ada unit kerja"
+	aksi={rinci}
+/>
+
+<Dialog
+	judul={terpilih?.nama ?? ''}
+	terbuka={terpilih !== undefined}
+	ontutup={() => (terpilihId = '')}
+>
+	{#if terpilih}
+		<dl class="rinci">
+			<div>
+				<dt>Kode lokasi</dt>
+				<dd>{terpilih.kodeLokasi}</dd>
+			</div>
+			<div>
+				<dt>Jenis</dt>
+				<dd>{JENIS[terpilih.jenis]}</dd>
+			</div>
+			<div>
+				<dt>Induk</dt>
+				<dd>{namaUnit(terpilih.parentId)}</dd>
+			</div>
+			<div>
+				<dt>Gudang</dt>
+				<dd>{terpilih.punyaGudang ? 'Punya gudang' : 'Tanpa gudang'}</dd>
+			</div>
+			<div>
+				<dt>Status</dt>
+				<dd>{terpilih.aktif ? 'Aktif' : 'Nonaktif'}</dd>
+			</div>
+			<div class="penuh">
+				<dt>Pejabat</dt>
+				{#each terpilih.pejabat as p, i (i)}
+					<dd>{p.jabatan}: {p.nama} (NIP {p.nip})</dd>
+				{:else}
+					<dd>Belum diisi</dd>
+				{/each}
+			</div>
+		</dl>
+		{#if kelola}
+			<div class="tindakan">
+				<button type="button" onclick={() => bukaUbah(terpilih!)}>Ubah</button>
+				{#if terpilih.aktif}
+					<button type="button" onclick={() => bukaTambah(terpilih!)}>Tambah sub unit</button>
+				{/if}
+			</div>
+		{/if}
+	{/if}
+</Dialog>
 
 <Dialog judul={isian?.id ? 'Ubah unit' : 'Tambah unit'} terbuka={isian !== null} ontutup={tutup}>
 	{#if isian}
@@ -274,8 +331,16 @@
 </Dialog>
 
 <style>
-	[role='alert'] {
-		color: #a4000f;
+	.tindakan {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: 0.5rem;
+		margin-top: 1.25rem;
+	}
+
+	.penuh {
+		grid-column: 1 / -1;
 	}
 
 	h3 {
@@ -285,6 +350,6 @@
 
 	fieldset {
 		margin: 0 0 0.75rem;
-		border: 1px solid #c4c4c4;
+		border: 1px solid var(--garis);
 	}
 </style>

@@ -81,7 +81,7 @@
 	fieldset {
 		min-width: 0;
 		margin: 0 0 1rem;
-		border: 1px solid #c4c4c4;
+		border: 1px solid var(--garis);
 	}
 
 	legend {
@@ -101,6 +101,6 @@
 	}
 
 	.galat {
-		color: #a4000f;
+		color: var(--bahaya);
 	}
 </style>

@@ -5,6 +5,8 @@ import { laporan } from './laporan.ts';
 import { opname } from './opname.ts';
 import { pengguna } from './pengguna.ts';
 import { periode } from './periode.ts';
+import { satuan } from './satuan.ts';
+import { stok } from './stok.ts';
 import { transaksi } from './transaksi.ts';
 import { unit } from './unit.ts';
 
@@ -14,7 +16,9 @@ export const handlers = [
 	...pengguna,
 	...unit,
 	...barang,
+	...satuan,
 	...transaksi,
+	...stok,
 	...opname,
 	...periode,
 	...laporan,

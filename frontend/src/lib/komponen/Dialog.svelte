@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import Ikon from './Ikon.svelte';
 
 	type Props = {
 		judul: string;
@@ -61,7 +62,9 @@
 	{#if terbuka}
 		<header>
 			<h2 id="{id}-judul">{judul}</h2>
-			<button type="button" onclick={ontutup}>Tutup</button>
+			<button type="button" class="tutup" aria-label="Tutup" title="Tutup" onclick={ontutup}>
+				<Ikon nama="tutup" />
+			</button>
 		</header>
 		<div class="isi">{@render children()}</div>
 	{/if}
@@ -72,9 +75,10 @@
 		width: min(32rem, calc(100vw - 2rem));
 		max-height: calc(100vh - 2rem);
 		padding: 1rem;
-		color: inherit;
-		border: 1px solid #595959;
-		border-radius: 4px;
+		color: var(--teks);
+		background: var(--permukaan);
+		border: 1px solid var(--garis);
+		border-radius: var(--radius-kartu);
 		overflow-y: auto;
 	}
 
@@ -87,6 +91,14 @@
 		align-items: flex-start;
 		justify-content: space-between;
 		gap: 1rem;
+	}
+
+	.tutup {
+		flex: none;
+		min-width: 2.5rem;
+		padding: 0;
+		background: transparent;
+		border-color: transparent;
 	}
 
 	h2 {

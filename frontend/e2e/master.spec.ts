@@ -8,16 +8,32 @@ async function masuk(page: Page, email: string, menu: string) {
 	await expect(page.getByRole('heading', { name: 'Beranda' })).toBeVisible();
 	await page
 		.getByRole('navigation', { name: 'Menu utama' })
-		.getByRole('link', { name: menu })
+		.getByRole('link', { name: menu, exact: true })
 		.click();
 	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 }
 
-const butir = (page: Page, nama: string | RegExp) => page.getByRole('treeitem', { name: nama });
+const baris = (page: Page, teks: string | RegExp) =>
+	page.getByRole('row').filter({ hasText: teks });
+
+test('unit disaring per jenis dan dicari', async ({ page }) => {
+	await masuk(page, 'admin@contoh.test', 'Unit kerja');
+	await expect(baris(page, 'Dinas Contoh A').first()).toBeVisible();
+
+	const tab = page.getByRole('group', { name: 'Jenis unit' });
+	await tab.getByRole('button', { name: /^Sub unit|^Kuasa pengguna/ }).first().click();
+	await expect(page.getByRole('button', { name: 'Dinas Contoh A', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'UPT Contoh A', exact: true })).toBeVisible();
+
+	await tab.getByRole('button', { name: /^Semua/ }).click();
+	await page.getByLabel('Cari kode, nama, atau induk').fill('dinas contoh b');
+	await expect(page.getByRole('button', { name: 'Dinas Contoh A', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Dinas Contoh B', exact: true })).toBeVisible();
+});
 
 test('unit tidak bisa dipindah ke bawah turunannya sendiri', async ({ page }) => {
 	await masuk(page, 'admin@contoh.test', 'Unit kerja');
-	await butir(page, /Dinas Contoh A/).click();
+	await page.getByRole('button', { name: 'Rincian Dinas Contoh A' }).click();
 	await page.getByRole('button', { name: 'Ubah', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Ubah unit' });
 	await dialog.getByLabel('Induk').selectOption({ label: '00.01.01 UPT Contoh A' });
@@ -26,86 +42,108 @@ test('unit tidak bisa dipindah ke bawah turunannya sendiri', async ({ page }) =>
 		'Induk tidak boleh berasal dari turunannya'
 	);
 
-	// Induk yang sah diterima dan pohon ikut berubah.
+	// Induk yang sah diterima dan tabel ikut berubah.
 	await dialog.getByLabel('Induk').selectOption({ label: '00.02 Dinas Contoh B' });
 	await dialog.getByRole('button', { name: 'Simpan' }).click();
 	await expect(dialog).toBeHidden();
-	await expect(butir(page, /Dinas Contoh A/)).toHaveAttribute('aria-level', '3');
+	await expect(
+		baris(page, 'Dinas Contoh A').filter({ has: page.getByLabel('Rincian Dinas Contoh A') })
+	).toContainText('Dinas Contoh B');
 });
 
 test('menambah sub unit lalu menonaktifkannya', async ({ page }) => {
 	await masuk(page, 'admin@contoh.test', 'Unit kerja');
-	await butir(page, /UPT Contoh B/).click();
+	await page.getByRole('button', { name: 'Rincian UPT Contoh B' }).click();
 	await page.getByRole('button', { name: 'Tambah sub unit' }).click();
 	const dialog = page.getByRole('dialog', { name: 'Tambah unit' });
 	await dialog.getByLabel('Nama unit').fill('Sekolah Contoh');
 	await dialog.getByLabel('Kode lokasi').fill('00.02.01.01');
 	await dialog.getByRole('button', { name: 'Simpan' }).click();
 	await expect(dialog).toBeHidden();
-	await expect(butir(page, /Sekolah Contoh/)).toHaveAttribute('aria-level', '4');
+	await expect(baris(page, 'Sekolah Contoh')).toContainText('UPT Contoh B');
 
-	await butir(page, /Sekolah Contoh/).click();
+	await page.getByRole('button', { name: 'Rincian Sekolah Contoh' }).click();
 	await page.getByRole('button', { name: 'Ubah', exact: true }).click();
 	await page.getByRole('dialog').getByLabel('Aktif').uncheck();
 	await page.getByRole('dialog').getByRole('button', { name: 'Simpan' }).click();
-	await expect(butir(page, /Sekolah Contoh.*nonaktif/)).toBeVisible();
+	await expect(baris(page, 'Sekolah Contoh')).toContainText('Nonaktif');
 });
 
-test('pohon unit mengikuti pola papan ketik ARIA', async ({ page }) => {
-	await masuk(page, 'admin@contoh.test', 'Unit kerja');
-	const pohon = page.getByRole('tree', { name: 'Unit kerja' });
-	const pemda = butir(page, /Pemerintah Daerah/);
-	await expect(pemda).toHaveAttribute('aria-expanded', 'true');
-	// Hanya satu butir yang masuk urutan Tab.
-	await expect(pohon.locator('[tabindex="0"]')).toHaveCount(1);
-
-	await pemda.focus();
-	await page.keyboard.press('ArrowDown');
-	await expect(butir(page, /Dinas Contoh A/)).toBeFocused();
-	await expect(butir(page, /Dinas Contoh A/)).not.toHaveCSS('outline-style', 'none');
-	await page.keyboard.press('ArrowRight');
-	await expect(butir(page, /UPT Contoh A/)).toBeFocused();
-	await page.keyboard.press('ArrowLeft');
-	await expect(butir(page, /Dinas Contoh A/)).toBeFocused();
-	await page.keyboard.press('ArrowLeft');
-	await expect(butir(page, /Dinas Contoh A/)).toHaveAttribute('aria-expanded', 'false');
-	await expect(butir(page, /UPT Contoh A/)).toHaveCount(0);
-	await page.keyboard.press('ArrowRight');
-	await expect(butir(page, /UPT Contoh A/)).toBeVisible();
-	await page.keyboard.press('End');
-	await expect(butir(page, /UPT Contoh B/)).toBeFocused();
-	await page.keyboard.press('ArrowUp');
-	await expect(butir(page, /Dinas Contoh B/)).toBeFocused();
-	await page.keyboard.press('Home');
-	await expect(pemda).toBeFocused();
-	await page.keyboard.press('End');
-	await page.keyboard.press('Enter');
-	await expect(butir(page, /UPT Contoh B/)).toHaveAttribute('aria-selected', 'true');
-	await expect(page.getByRole('heading', { level: 2, name: 'UPT Contoh B' })).toBeVisible();
-});
-
-test('kodefikasi dimuat per simpul dan bisa ditambah', async ({ page }) => {
+test('kodefikasi ditelusuri per tingkat, dicari, dan bisa ditambah', async ({ page }) => {
 	await masuk(page, 'admin@contoh.test', 'Kodefikasi');
-	const akar = butir(page, /^1 Aset/);
-	await expect(akar).toHaveAttribute('aria-expanded', 'false');
-	await expect(page.getByRole('treeitem')).toHaveCount(1);
+	const jalur = page.getByRole('navigation', { name: 'Jalur kode' });
+	// Cabang persediaan langsung terbuka, melewati tingkat yang hanya berisi satu cabang.
+	await expect(jalur.locator('[aria-current="location"]')).toContainText('1.1.7.01');
 
-	await akar.focus();
-	for (const nama of [/Aset Lancar/, /Persediaan/, /Barang Pakai Habis/]) {
-		await page.keyboard.press('ArrowRight');
-		await expect(butir(page, nama)).toBeVisible();
-		await page.keyboard.press('ArrowRight');
-		await expect(butir(page, nama)).toBeFocused();
-	}
+	await jalur.getByRole('button', { name: 'Semua akun' }).click();
+	await page.getByRole('button', { name: 'Buka 1 Aset' }).click();
+	await expect(jalur.getByRole('button', { name: /Aset$/ })).toBeVisible();
 
-	await page.keyboard.press('Enter');
-	await page.getByRole('button', { name: 'Tambah turunan' }).click();
+	await page.getByLabel('Cari kode atau nama di semua tingkat').fill('barang pakai habis');
+	await page.getByRole('button', { name: /^Buka 1\.1\.7\.01 / }).click();
+	await expect(jalur.getByRole('button', { name: /1\.1\.7\.01/ })).toHaveAttribute(
+		'aria-current',
+		'location'
+	);
+
+	await page.getByRole('button', { name: 'Tambah turunan', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Tambah kode barang' });
 	await dialog.getByLabel('Kode', { exact: true }).fill('1.1.7.01.04');
 	await dialog.getByLabel('Nama').fill('Obat-obatan');
 	await dialog.getByRole('button', { name: 'Simpan' }).click();
 	await expect(dialog).toBeHidden();
-	await expect(butir(page, /Obat-obatan/)).toBeVisible();
+	await expect(baris(page, '1.1.7.01.04')).toContainText('Obat-obatan');
+});
+
+test('kode barang dicari dan dipilih dengan papan ketik', async ({ page }) => {
+	await masuk(page, 'pengguna@contoh.test', 'Barang');
+	await page.getByRole('button', { name: 'Tambah barang' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Tambah barang' });
+	const cari = dialog.getByLabel('Cari kode atau nama kode');
+
+	await cari.fill('tidak ada kode begini');
+	await expect(dialog).toContainText('Tidak ada kode yang cocok');
+	await cari.fill('alat tulis');
+	// Enter di kotak cari tidak mengirim formulir.
+	await cari.press('Enter');
+	await expect(dialog.getByText('Pilih kode barang')).toHaveCount(0);
+
+	const pilihan = dialog.getByRole('radio', { name: /001 Alat Tulis$/ });
+	await expect(pilihan).toBeVisible();
+	await cari.press('Tab');
+	await expect(dialog.getByRole('radio').first()).toBeFocused();
+	await expect(dialog.getByRole('radio').first()).not.toHaveCSS('outline-style', 'none');
+	await page.keyboard.press('Space');
+	await expect(dialog).toContainText('Dipilih: 1.1.7.');
+
+	// Pilihan bertahan walau pencarian berubah.
+	await cari.fill('tidak ada kode begini');
+	await expect(dialog).toContainText('Dipilih: 1.1.7.');
+});
+
+test('master satuan menyeragamkan pilihan di formulir barang', async ({ page }) => {
+	await masuk(page, 'admin@contoh.test', 'Satuan barang');
+	await page.getByRole('button', { name: 'Tambah satuan' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Tambah satuan' });
+	await dialog.getByLabel('Nama satuan').fill('PCS');
+	await dialog.getByRole('button', { name: 'Simpan' }).click();
+	await expect(dialog.getByLabel('Nama satuan')).toHaveAccessibleDescription(/sudah/i);
+	await dialog.getByLabel('Nama satuan').fill('sak');
+	await dialog.getByRole('button', { name: 'Simpan' }).click();
+	await expect(dialog).toBeHidden();
+
+	await page.getByLabel('Cari satuan').fill('sak');
+	await expect(baris(page, 'sak')).toContainText('Aktif');
+	await page.getByRole('button', { name: 'Ubah satuan sak' }).click();
+	await page.getByRole('dialog').getByLabel('Aktif').uncheck();
+	await page.getByRole('dialog').getByRole('button', { name: 'Simpan' }).click();
+	await expect(baris(page, 'sak')).toContainText('Nonaktif');
+
+	await page.getByRole('link', { name: 'Barang', exact: true }).click();
+	await page.getByRole('button', { name: 'Tambah barang' }).click();
+	const pilihan = page.getByRole('dialog').getByLabel('Satuan dasar').locator('option');
+	await expect(pilihan.filter({ hasText: /^pcs$/ })).toHaveCount(1);
+	await expect(pilihan.filter({ hasText: /^sak$/ })).toHaveCount(0);
 });
 
 test('menambah barang dengan konversi satuan; faktor nol ditolak', async ({ page }) => {
@@ -113,18 +151,17 @@ test('menambah barang dengan konversi satuan; faktor nol ditolak', async ({ page
 	await page.getByRole('button', { name: 'Tambah barang' }).click();
 	const dialog = page.getByRole('dialog', { name: 'Tambah barang' });
 
-	await dialog.getByRole('treeitem', { name: /Barang Pakai Habis/ }).press('ArrowRight');
-	await dialog.getByRole('treeitem', { name: /Alat dan Bahan/ }).click();
 	await dialog.getByRole('button', { name: 'Simpan' }).click();
-	await expect(dialog.getByText('Pilih kode barang tingkat 7')).toBeVisible();
+	await expect(dialog.getByLabel('Cari kode atau nama kode')).toHaveAccessibleDescription(
+		'Pilih kode barang'
+	);
+	await expect(dialog.getByLabel('Cari kode atau nama kode')).toBeFocused();
 
-	await dialog.getByRole('treeitem', { name: /Alat dan Bahan/ }).press('ArrowRight');
-	await dialog.getByRole('treeitem', { name: /Alat Tulis Kantor/ }).press('ArrowRight');
-	await dialog.getByRole('treeitem', { name: /001 Alat Tulis$/ }).press('Enter');
+	await dialog.getByRole('radio', { name: /001 Alat Tulis$/ }).check();
 	await dialog.getByLabel('Nama barang').fill('Spidol');
-	await dialog.getByLabel('Satuan dasar').fill('pcs');
+	await dialog.getByLabel('Satuan dasar').selectOption('pcs');
 	await dialog.getByRole('button', { name: 'Tambah satuan' }).click();
-	await dialog.getByLabel('Satuan 1', { exact: true }).fill('box');
+	await dialog.getByLabel('Satuan 1', { exact: true }).selectOption('box');
 	await dialog.getByLabel('Isi satuan 1').fill('0');
 	await dialog.getByRole('button', { name: 'Simpan' }).click();
 	await expect(dialog.getByLabel('Isi satuan 1')).toHaveAccessibleDescription(/lebih dari nol/);
@@ -132,9 +169,8 @@ test('menambah barang dengan konversi satuan; faktor nol ditolak', async ({ page
 	await dialog.getByLabel('Isi satuan 1').fill('12');
 	await dialog.getByRole('button', { name: 'Simpan' }).click();
 	await expect(dialog).toBeHidden();
-	const baris = page.getByRole('row').filter({ hasText: 'Spidol' });
-	await expect(baris).toContainText('1 box = 12 pcs');
-	await expect(baris).toContainText('0002');
+	await expect(baris(page, 'Spidol')).toContainText('1 box = 12 pcs');
+	await expect(baris(page, 'Spidol')).toContainText('0002');
 });
 
 test('tanpa hak kelola tidak ada tombol ubah', async ({ page }) => {
@@ -157,5 +193,5 @@ test('tambah barang tanpa cabang persediaan aktif menampilkan penjelasan', async
 	await page.getByRole('button', { name: 'Tambah barang' }).click();
 	const dialog = page.getByRole('dialog', { name: 'Tambah barang' });
 	await expect(dialog).toContainText('cabang 1.1.7 Persediaan belum ada atau nonaktif');
-	await expect(dialog.getByRole('tree')).toHaveCount(0);
+	await expect(dialog.getByRole('radio')).toHaveCount(0);
 });

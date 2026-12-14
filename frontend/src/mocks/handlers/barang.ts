@@ -31,6 +31,9 @@ function cabangAktif(s: Simpul | undefined): boolean {
 	return !!s?.aktif && (s.parentId === null || cabangAktif(cariSimpul(s.parentId)));
 }
 
+const bolehDipakaiBarang = (s: Simpul) =>
+	s.level === LEVEL_BARANG && s.kode.startsWith('1.1.7.') && cabangAktif(s);
+
 /** Pesan galat bila `kode` bukan kode induk ditambah satu segmen angka. */
 function cekKode(kode: string, induk: Simpul | undefined) {
 	const awalan = induk ? `${induk.kode}.` : '';
@@ -49,7 +52,9 @@ function kodeGanda(kode: string, kecuali?: string) {
 }
 
 const bertransaksi = (barangId: string) =>
-	db.data.transaksi.some((t) => t.item.some((i) => i.barangId === barangId));
+	db
+		.ingat('bertransaksi', () => new Set(db.data.transaksi.flatMap((t) => t.item.map((i) => i.barangId))))
+		.has(barangId);
 
 /** Barang dipakai semua SKPD, jadi sesudah bertransaksi hanya unit puncak yang boleh mengubahnya. */
 const bolehUbah = (akun: AkunMock, barangId: string) =>
@@ -61,11 +66,26 @@ const barangUntuk = (akun: AkunMock) => (b: Barang): Skema['Barang'] => ({
 	bolehUbah: bolehUbah(akun, b.id)
 });
 
+/**
+ * Nama baku dari master satuan; undefined bila tidak terdaftar atau nonaktif. Yang sudah melekat
+ * pada barang itu tetap diterima.
+ */
+function satuanMaster(nama: string, lama?: Barang) {
+	if (lama && [lama.satuanDasar, ...lama.satuan.map((s) => s.satuan)].includes(nama)) return nama;
+	return db.data.satuan.find((s) => s.aktif && s.nama.toLowerCase() === nama.toLowerCase())?.nama;
+}
+
+const BUKAN_MASTER = 'Pilih satuan dari daftar master';
+
 /** Pemeriksaan nama, satuan dasar, dan konversi; `rapi` memuat faktor dua desimal. */
-function periksaBarang({ nama, satuanDasar, satuan }: Omit<Barang, 'id' | 'kodeBarangId' | 'kode' | 'nusp'>) {
+function periksaBarang(
+	{ nama, satuanDasar, satuan }: Omit<Barang, 'id' | 'kodeBarangId' | 'kode' | 'nusp'>,
+	lama?: Barang
+) {
 	const salah: Record<string, string | null> = {
 		nama: cekWajib(nama),
-		satuanDasar: cekWajib(satuanDasar),
+		satuanDasar:
+			cekWajib(satuanDasar) ?? (satuanMaster(satuanDasar, lama) ? null : BUKAN_MASTER),
 		satuan: Array.isArray(satuan) ? null : 'Daftar satuan tidak sah'
 	};
 	const dipakai = new Set([satuanDasar.toLowerCase()]);
@@ -73,26 +93,37 @@ function periksaBarang({ nama, satuanDasar, satuan }: Omit<Barang, 'id' | 'kodeB
 		const nama = teks(s?.satuan);
 		const faktor = teks(s?.faktor);
 		salah[`satuan[${i}].satuan`] =
-			cekWajib(nama) ?? (dipakai.has(nama.toLowerCase()) ? 'Satuan sudah terdaftar' : null);
+			cekWajib(nama) ??
+			(dipakai.has(nama.toLowerCase())
+				? 'Satuan sudah terdaftar'
+				: satuanMaster(nama, lama)
+					? null
+					: BUKAN_MASTER);
 		salah[`satuan[${i}].faktor`] = cekFaktor(faktor);
 		dipakai.add(nama.toLowerCase());
 		const [bulat, pecahan = ''] = faktor.split('.');
-		return { satuan: nama, faktor: `${Number(bulat)}.${pecahan.padEnd(2, '0')}` };
+		return { satuan: satuanMaster(nama, lama) ?? nama, faktor: `${Number(bulat)}.${pecahan.padEnd(2, '0')}` };
 	});
-	return { balasan: tidakSah(salah), rapi };
+	return { balasan: tidakSah(salah), rapi, dasar: satuanMaster(satuanDasar, lama) ?? satuanDasar };
 }
 
 export const barang = [
 	http.get('*/api/kode-barang', ({ request }) => {
 		const akun = periksaHak('kodefikasi:baca');
 		if (akun instanceof Response) return akun;
-		const parentId = new URL(request.url).searchParams.get('parentId');
-		return HttpResponse.json(
-			db.data.kodeBarang
-				.filter((k) => k.parentId === parentId)
-				.sort((a, b) => a.kode.localeCompare(b.kode, 'id', { numeric: true }))
-				.map(simpulPublik)
-		);
+		const query = new URL(request.url).searchParams;
+		const parentId = query.get('parentId');
+		const cari = teks(query.get('cari')).toLowerCase();
+		const untukBarang = query.get('untukBarang') === 'true';
+		const memuat = (k: Simpul) => `${k.kode} ${k.nama}`.toLowerCase().includes(cari);
+		const cocok = db.data.kodeBarang
+			.filter((k) => {
+				if (untukBarang) return bolehDipakaiBarang(k) && memuat(k);
+				return cari ? memuat(k) : k.parentId === parentId;
+			})
+			.sort((a, b) => a.kode.localeCompare(b.kode, 'id', { numeric: true }));
+		const dibatasi = untukBarang || cari ? cocok.slice(0, 100) : cocok;
+		return HttpResponse.json(dibatasi.map(simpulPublik));
 	}),
 
 	http.post('*/api/kode-barang', async ({ request }) => {
@@ -195,13 +226,11 @@ export const barang = [
 		const isi = (await badan<Skema['BarangInput'] | null>(request)) ?? ({} as Skema['BarangInput']);
 		const nama = teks(isi.nama);
 		const satuanDasar = teks(isi.satuanDasar);
-		const { balasan, rapi } = periksaBarang({ nama, satuanDasar, satuan: isi.satuan });
+		const { balasan, rapi, dasar } = periksaBarang({ nama, satuanDasar, satuan: isi.satuan });
 		if (balasan) return balasan;
 		const simpul = cariSimpul(isi.kodeBarangId);
 		if (
-			simpul?.level !== LEVEL_BARANG ||
-			!simpul.kode.startsWith('1.1.7.') ||
-			!cabangAktif(simpul)
+			!simpul || !bolehDipakaiBarang(simpul)
 		) {
 			return tidakSah({
 				kodeBarangId: 'Pilih kode barang aktif tingkat 7 di bawah 1.1.7'
@@ -217,7 +246,7 @@ export const barang = [
 			kode: simpul.kode,
 			nusp: String(nomor + 1).padStart(4, '0'),
 			nama,
-			satuanDasar,
+			satuanDasar: dasar,
 			satuan: rapi
 		};
 		db.data.barang.push(baru);
@@ -240,19 +269,18 @@ export const barang = [
 		const nama = isi.nama === undefined ? lama.nama : teks(isi.nama);
 		const satuanDasar =
 			isi.satuanDasar === undefined ? lama.satuanDasar : teks(isi.satuanDasar);
-		const { balasan, rapi } = periksaBarang({
-			nama,
-			satuanDasar,
-			satuan: isi.satuan ?? lama.satuan
-		});
+		const { balasan, rapi, dasar } = periksaBarang(
+			{ nama, satuanDasar, satuan: isi.satuan ?? lama.satuan },
+			lama
+		);
 		if (balasan) return balasan;
-		if (satuanDasar !== lama.satuanDasar && bertransaksi(lama.id)) {
+		if (dasar !== lama.satuanDasar && bertransaksi(lama.id)) {
 			const pesan = 'Satuan dasar barang yang sudah bertransaksi tidak bisa diubah';
 			return galat(422, 'SATUAN_DASAR_TERPAKAI', pesan, { satuanDasar: pesan });
 		}
 
 		const sebelum = { ...lama };
-		Object.assign(lama, { nama, satuanDasar, satuan: rapi });
+		Object.assign(lama, { nama, satuanDasar: dasar, satuan: rapi });
 		catat('BARANG_DIUBAH', 'barang', lama.id, sebelum, { ...lama });
 		db.simpan();
 		return HttpResponse.json(barangUntuk(akun)(lama));

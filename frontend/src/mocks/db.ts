@@ -1,13 +1,23 @@
 import type { components } from '#lib/api/schema.d.ts';
+import { hariIni } from '../lib/transaksi.ts';
+import { contohBesar } from './contohBesar.ts';
+import { kelompokKejadian, type StokBarang } from './stok.ts';
 
 type Skema = components['schemas'];
 
-export type AkunMock = Skema['Pengguna'] & { password: string; wajibGantiPassword: boolean };
+export type AkunMock = Skema['Pengguna'] & {
+	password: string;
+	wajibGantiPassword: boolean;
+	/** Tidak ada sampai pengguna mengisinya, juga pada data tersimpan lama. */
+	foto?: string | null;
+	preferensi?: Skema['Preferensi'];
+};
 
 export interface DataMock {
 	unit: Skema['Unit'][];
 	pengguna: AkunMock[];
 	peran: Skema['Peran'][];
+	satuan: Skema['SatuanBarang'][];
 	/** `punyaAnak` dihitung saat dibaca, tidak disimpan. */
 	kodeBarang: Omit<Skema['KodeBarang'], 'punyaAnak'>[];
 	/** `bolehUbah` bergantung pada pemanggil, jadi dihitung saat dibaca. */
@@ -23,6 +33,7 @@ export interface DataMock {
 }
 
 const KUNCI = 'simdia.mock.v4';
+export const PASSWORD_CONTOH = 'Contoh-sandi-123';
 
 const nip = (n: number) => String(n).padStart(18, '0');
 
@@ -142,7 +153,7 @@ function penggunaContoh(unit: Skema['Unit'][]): AkunMock[] {
 			unitNama,
 			status: 'AKTIF',
 			peran: [{ kode, unitId, unitNama }],
-			password: 'Contoh-sandi-123',
+			password: PASSWORD_CONTOH,
 			wajibGantiPassword: false
 		};
 	};
@@ -214,12 +225,22 @@ function barangContoh(): DataMock['barang'] {
 	];
 }
 
+const NAMA_SATUAN = [
+	...['batang', 'botol', 'box', 'buah', 'buku', 'dus', 'ikat', 'kaleng', 'karung', 'keping', 'kg'],
+	...['kotak', 'lembar', 'liter', 'lusin', 'pak', 'palet', 'pcs', 'rim', 'rol', 'set', 'strip'],
+	...['unit', 'zak']
+];
+
+const satuanContoh = (): Skema['SatuanBarang'][] =>
+	NAMA_SATUAN.map((nama) => ({ id: `s-${nama}`, nama, aktif: true }));
+
 function contoh(): DataMock {
 	const unit = unitContoh();
 	return {
 		unit,
 		pengguna: penggunaContoh(unit),
 		peran: peranContoh(),
+		satuan: satuanContoh(),
 		kodeBarang: kodeBarangContoh(),
 		barang: barangContoh(),
 		transaksi: [],
@@ -234,19 +255,91 @@ function contoh(): DataMock {
 // Di Node tidak ada window, jadi data hanya hidup di memori.
 const penyimpanan = () => (typeof window === 'undefined' ? undefined : window.localStorage);
 
+/** Data contoh besar tidak muat di localStorage; yang disimpan hanya dokumen yang berbeda. */
+const KUNCI_BESAR = 'simdia.mock.besar.v1';
+type Simpanan = { acuan: string; data: DataMock; ubahan: DataMock['transaksi'] };
+
+let besar = false;
+let acuan = '';
+/** Dokumen bawaan data besar, untuk mengenali mana yang berubah. */
+let bawaan = new Map<string, string>();
 let data: DataMock | undefined;
 
+function muatBesar(): DataMock {
+	const tersimpan = penyimpanan()?.getItem(KUNCI_BESAR);
+	const simpanan = tersimpan ? (JSON.parse(tersimpan) as Simpanan) : undefined;
+	acuan = simpanan?.acuan ?? hariIni();
+	const hasil = contohBesar(contoh(), acuan);
+	bawaan = new Map(hasil.transaksi.map((t) => [t.id, JSON.stringify(t)]));
+	if (!simpanan) return hasil;
+
+	const ubahan = new Map(simpanan.ubahan.map((t) => [t.id, t]));
+	return {
+		...simpanan.data,
+		transaksi: [
+			...hasil.transaksi.map((t) => ubahan.get(t.id) ?? t),
+			...simpanan.ubahan.filter((t) => !bawaan.has(t.id))
+		]
+	};
+}
+
+/** Hasil hitungan mahal, berlaku selama data belum berubah. */
+const ingatan = new Map<string, unknown>();
+let dasarIngatan: DataMock['transaksi'] | undefined;
+let panjangIngatan = 0;
+
 export const db = {
+	/** Dipanggil sebelum permintaan pertama, hanya oleh demo di peramban. */
+	pakaiContohBesar() {
+		besar = true;
+		data = undefined;
+	},
 	get data(): DataMock {
 		if (!data) {
-			const tersimpan = penyimpanan()?.getItem(KUNCI);
-			data = tersimpan ? (JSON.parse(tersimpan) as DataMock) : contoh();
+			if (besar) data = muatBesar();
+			else {
+				const tersimpan = penyimpanan()?.getItem(KUNCI);
+				data = tersimpan ? (JSON.parse(tersimpan) as DataMock) : contoh();
+			}
+			// Data tersimpan lama belum punya master satuan.
+			data.satuan ??= satuanContoh();
 		}
 		return data;
 	},
+	ingat<T>(kunci: string, hitung: () => T): T {
+		const transaksi = db.data.transaksi;
+		if (transaksi !== dasarIngatan || transaksi.length !== panjangIngatan) {
+			ingatan.clear();
+			dasarIngatan = transaksi;
+			panjangIngatan = transaksi.length;
+		}
+		if (!ingatan.has(kunci)) ingatan.set(kunci, hitung());
+		return ingatan.get(kunci) as T;
+	},
+	/** Kejadian satu barang dari data tersimpan; jangan diubah. */
+	stok(barangId: string): StokBarang {
+		const semua = db.ingat('stok', () => kelompokKejadian(db.data.transaksi));
+		return semua.get(barangId) ?? { kejadian: [], sumber: new Map() };
+	},
 	/** Panggil setelah mengubah `db.data`. */
 	simpan() {
-		penyimpanan()?.setItem(KUNCI, JSON.stringify(db.data));
+		ingatan.clear();
+		if (!besar) {
+			penyimpanan()?.setItem(KUNCI, JSON.stringify(db.data));
+			return;
+		}
+		const { transaksi, ...lain } = db.data;
+		const simpanan: Simpanan = {
+			acuan,
+			data: { ...lain, transaksi: [] },
+			ubahan: transaksi.filter((t) => bawaan.get(t.id) !== JSON.stringify(t))
+		};
+		try {
+			penyimpanan()?.setItem(KUNCI_BESAR, JSON.stringify(simpanan));
+		} catch (galat) {
+			// Perubahannya tetap berlaku sampai halaman dimuat ulang.
+			console.warn('Data demo terlalu besar untuk disimpan', galat);
+		}
 	},
 	reset() {
 		data = contoh();

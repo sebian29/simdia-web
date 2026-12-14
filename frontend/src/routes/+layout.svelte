@@ -1,5 +1,6 @@
 <script lang="ts">
 	import favicon from '#lib/assets/favicon.svg';
+	import '@fontsource-variable/geist';
 	import '#lib/app.css';
 	import type { LayoutProps } from './$types';
 

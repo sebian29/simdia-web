@@ -6,16 +6,26 @@
 	import Dialog from '#lib/komponen/Dialog.svelte';
 	import Formulir from '#lib/komponen/Formulir.svelte';
 	import Isian from '#lib/komponen/Isian.svelte';
-	import Pohon from '#lib/komponen/Pohon.svelte';
+	import Tabel, { type Kolom } from '#lib/komponen/Tabel.svelte';
 	import { cekWajib } from '#lib/validasi.ts';
+	import KepalaHalaman from '#lib/komponen/KepalaHalaman.svelte';
 
 	type KodeBarang = components['schemas']['KodeBarang'];
 
-	let akar = $state.raw<KodeBarang[] | null>(null);
+	/** Cabang yang dibuka lebih dulu: di sanalah seluruh barang persediaan berada. */
+	const AWAL = '1.1.7';
+
+	/** Simpul dari akar sampai yang sedang dibuka; kosong berarti tingkat akar. */
+	let jalur = $state.raw<KodeBarang[]>([]);
+	let anakKini = $state.raw<KodeBarang[] | null>(null);
 	let galat = $state('');
-	let terpilih = $state.raw<KodeBarang>();
-	let elemenPohon = $state<Pohon<KodeBarang>>();
+	let pesan = $state('');
+	let cari = $state('');
+	/** Hasil pencarian di semua tingkat; null bila tidak sedang mencari. */
+	let hasil = $state.raw<KodeBarang[] | null>(null);
+	let induk = $derived(jalur.at(-1));
 	let kelola = $derived(sesi.punya('kodefikasi:kelola'));
+	let urutan = 0;
 
 	/** `id` null untuk simpul baru; seluruhnya null bila dialog tertutup. */
 	let isian = $state<{
@@ -26,25 +36,100 @@
 		aktif: boolean;
 	} | null>(null);
 
-	const label = (k: KodeBarang) => `${k.kode} ${k.nama}${k.aktif ? '' : ' (nonaktif)'}`;
+	const ambilKode = (query: { parentId?: string; cari?: string }) =>
+		ambil(api.GET('/api/kode-barang', { params: { query } }));
 
-	const anak = (induk?: KodeBarang) =>
-		ambil(api.GET('/api/kode-barang', { params: { query: { parentId: induk?.id } } }));
-
-	async function muat() {
+	/** Hanya jawaban permintaan terakhir yang dipakai. */
+	async function muat(kerja: (masihBerlaku: () => boolean) => Promise<void>) {
+		const nomor = ++urutan;
 		galat = '';
 		try {
-			akar = await anak();
+			await kerja(() => nomor === urutan);
 		} catch (sebab) {
 			if (!(sebab instanceof GalatApi)) throw sebab;
-			galat = sebab.message;
+			if (nomor === urutan) galat = `Kodefikasi gagal dimuat: ${sebab.message}`;
 		}
 	}
 
-	onMount(muat);
+	/**
+	 * Membuka simpul `kode` dengan menelusuri awalannya dari akar. `lewatiTunggal`
+	 * meneruskan penelusuran selama tingkat itu hanya berisi satu cabang.
+	 */
+	const buka = (kode: string, lewatiTunggal = false) =>
+		muat(async (berlaku) => {
+			anakKini = null;
+			const lewat: KodeBarang[] = [];
+			let anak = await ambilKode({});
+			for (;;) {
+				const ikut = anak.find((k) => kode === k.kode || kode.startsWith(`${k.kode}.`));
+				if (!ikut?.punyaAnak && ikut?.kode !== kode) break;
+				lewat.push(ikut);
+				anak = await ambilKode({ parentId: ikut.id });
+				if (ikut.kode === kode) break;
+			}
+			while (lewatiTunggal && anak.length === 1 && anak[0].punyaAnak) {
+				lewat.push(anak[0]);
+				anak = await ambilKode({ parentId: anak[0].id });
+			}
+			if (!berlaku()) return;
+			jalur = lewat;
+			anakKini = anak;
+		});
 
-	const bukaTambah = (induk: KodeBarang | null) =>
-		(isian = { id: null, induk, kode: induk ? `${induk.kode}.` : '', nama: '', aktif: true });
+	onMount(() => {
+		buka(AWAL, true);
+	});
+
+	$effect(() => {
+		const kata = cari.trim();
+		if (!kata) {
+			hasil = null;
+			return;
+		}
+		// Jeda singkat supaya tidak meminta tiap ketikan.
+		const tunda = setTimeout(
+			() =>
+				muat(async (berlaku) => {
+					const temuan = await ambilKode({ cari: kata });
+					if (berlaku()) hasil = temuan;
+				}),
+			200
+		);
+		return () => clearTimeout(tunda);
+	});
+
+	/** Simpul yang punya turunan dibuka; yang tidak, ditampilkan di antara saudaranya. */
+	function pergi(k: KodeBarang) {
+		cari = '';
+		hasil = null;
+		buka(k.punyaAnak ? k.kode : k.kode.split('.').slice(0, -1).join('.'));
+	}
+
+	let kolom = $derived<Kolom<KodeBarang>[]>([
+		{ judul: 'Kode', isi: (k) => k.kode },
+		{
+			judul: 'Nama',
+			isi: (k) => k.nama,
+			// Saat mencari, nama daun membawa ke tempatnya di antara saudaranya.
+			klik: (k) => (k.punyaAnak || hasil ? () => pergi(k) : undefined)
+		},
+		{ judul: 'Tingkat', saring: 'pilihan', isi: (k) => String(k.level) },
+		{
+			judul: 'Status',
+			saring: 'pilihan',
+			isi: (k) => (k.aktif ? 'Aktif' : 'Nonaktif'),
+			nada: (k) => (k.aktif ? 'baik' : 'netral')
+		}
+	]);
+
+	const bukaTambah = (indukBaru: KodeBarang | null) =>
+		(isian = {
+			id: null,
+			induk: indukBaru,
+			kode: indukBaru ? `${indukBaru.kode}.` : '',
+			nama: '',
+			aktif: true
+		});
 
 	const bukaUbah = ({ id, kode, nama, aktif }: KodeBarang) =>
 		(isian = { id, induk: null, kode, nama, aktif });
@@ -53,75 +138,116 @@
 
 	async function simpan() {
 		const ini = isian!;
-		const { id, induk, kode, nama, aktif } = ini;
-		const hasil = await ambil(
+		const { id, induk: indukBaru, kode, nama, aktif } = ini;
+		const baru = await ambil(
 			id
 				? api.PATCH('/api/kode-barang/{id}', {
 						params: { path: { id } },
 						body: { kode, nama, aktif }
 					})
-				: api.POST('/api/kode-barang', { body: { parentId: induk?.id ?? null, kode, nama } })
+				: api.POST('/api/kode-barang', {
+						body: { parentId: indukBaru?.id ?? null, kode, nama }
+					})
 		);
-		await muat();
-		await elemenPohon?.muatUlang();
-		if (induk) await elemenPohon?.buka(induk);
-		terpilih = hasil;
+		pesan = `${baru.kode} ${baru.nama} disimpan`;
+		cari = '';
+		// Simpul baru terlihat di daftar induknya; simpul yang diubah tetap di daftar yang sama.
+		const tampil = indukBaru?.kode ?? (id === induk?.id ? baru.kode : (induk?.kode ?? ''));
+		await buka(tampil);
 		if (isian === ini) tutup();
 	}
 </script>
 
 <svelte:head><title>Kodefikasi - SIMDIA</title></svelte:head>
 
-<h1>Kodefikasi barang</h1>
-
-{#if kelola}
-	<p><button type="button" onclick={() => bukaTambah(null)}>Tambah simpul akar</button></p>
-{/if}
-
-{#if galat}
-	<p role="alert">{galat}</p>
-	<button type="button" onclick={muat}>Coba lagi</button>
-{:else if !akar}
-	<p role="status">Memuat data...</p>
-{:else}
-	<div class="belah">
-		<div>
-			<Pohon
-				bind:this={elemenPohon}
-				judul="Kodefikasi barang"
-				simpul={akar}
-				{label}
-				muatAnak={anak}
-				terpilih={terpilih?.id}
-				onpilih={(k) => (terpilih = k)}
-			/>
-		</div>
-
-		<section class="rincian" aria-label="Rincian kode barang">
-			{#if terpilih}
-				<h2>{terpilih.nama}</h2>
-				<dl>
-					<dt>Kode</dt>
-					<dd>{terpilih.kode}</dd>
-					<dt>Tingkat</dt>
-					<dd>{terpilih.level}</dd>
-					<dt>Status</dt>
-					<dd>{terpilih.aktif ? 'Aktif' : 'Nonaktif'}</dd>
-				</dl>
-				{#if kelola}
-					<div class="tindakan">
-						<button type="button" onclick={() => bukaUbah(terpilih!)}>Ubah</button>
-						{#if terpilih.level < 7 && terpilih.aktif}
-							<button type="button" onclick={() => bukaTambah(terpilih!)}>Tambah turunan</button>
-						{/if}
-					</div>
+<KepalaHalaman judul="Kodefikasi barang" uraian="Kode barang menurut Permendagri 108/2016.">
+	{#snippet aksi()}
+		{#if kelola}
+			{#if induk}
+				<button type="button" onclick={() => bukaUbah(induk!)}>Ubah {induk.kode}</button>
+				{#if induk.level < 7 && induk.aktif}
+					<button type="button" class="utama" onclick={() => bukaTambah(induk!)}>
+						Tambah turunan
+					</button>
 				{/if}
 			{:else}
-				<p>Pilih kode untuk melihat rinciannya.</p>
+				<button type="button" class="utama" onclick={() => bukaTambah(null)}>
+					Tambah simpul akar
+				</button>
 			{/if}
-		</section>
-	</div>
+		{/if}
+	{/snippet}
+</KepalaHalaman>
+
+<input
+	type="search"
+	class="cari-semua"
+	aria-label="Cari kode atau nama di semua tingkat"
+	placeholder="Cari kode atau nama di semua tingkat"
+	bind:value={cari}
+/>
+
+<p role="status">{pesan}</p>
+
+{#if !cari.trim()}
+	<nav class="jalur" aria-label="Jalur kode">
+		<ol>
+			<li>
+				<button type="button" aria-current={induk ? undefined : 'location'} onclick={() => buka('')}>
+					Semua akun
+				</button>
+			</li>
+			{#each jalur as k (k.id)}
+				<li>
+					<button
+						type="button"
+						aria-current={k === induk ? 'location' : undefined}
+						onclick={() => buka(k.kode)}
+					>
+						<span class="kode">{k.kode}</span>
+						{k.nama}
+					</button>
+				</li>
+			{/each}
+		</ol>
+	</nav>
+{:else if hasil}
+	<p>
+		{hasil.length === 100 ? '100 hasil pertama' : `${hasil.length} hasil`} untuk "{cari.trim()}"
+	</p>
 {/if}
+
+{#snippet tindakan(k: KodeBarang)}
+	{#if k.punyaAnak}
+		<button type="button" aria-label="Buka {k.kode} {k.nama}" onclick={() => pergi(k)}>Buka</button>
+	{/if}
+	{#if kelola}
+		<button type="button" aria-label="Ubah {k.kode} {k.nama}" onclick={() => bukaUbah(k)}>
+			Ubah
+		</button>
+		{#if !k.punyaAnak && k.level < 7 && k.aktif}
+			<button
+				type="button"
+				aria-label="Tambah turunan {k.kode} {k.nama}"
+				onclick={() => bukaTambah(k)}
+			>
+				Tambah turunan
+			</button>
+		{/if}
+	{/if}
+{/snippet}
+
+<Tabel
+	judul="Daftar kode barang"
+	tanpaCari
+	{kolom}
+	data={cari.trim() ? hasil : anakKini}
+	memuat={!galat && (cari.trim() ? !hasil : !anakKini)}
+	{galat}
+	onulang={() => buka(induk?.kode ?? AWAL, !induk)}
+	kosong={cari.trim() ? 'Tidak ada kode yang cocok' : 'Belum ada turunan di tingkat ini'}
+	aksi={tindakan}
+/>
 
 <Dialog
 	judul={isian?.id ? 'Ubah kode barang' : 'Tambah kode barang'}
@@ -160,7 +286,53 @@
 </Dialog>
 
 <style>
-	[role='alert'] {
-		color: #a4000f;
+	.cari-semua {
+		width: 100%;
+		max-width: 32rem;
+		margin-bottom: 0.75rem;
+	}
+
+	p:empty {
+		margin: 0;
+	}
+
+	.jalur ol {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.25rem;
+		margin: 0 0 1rem;
+		padding: 0;
+		list-style: none;
+	}
+
+	.jalur li {
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+		min-width: 0;
+	}
+
+	.jalur li + li::before {
+		content: '/';
+		color: var(--teks-redup);
+	}
+
+	.jalur button {
+		padding: 0 0.5rem;
+		text-align: left;
+		background: transparent;
+		border-color: transparent;
+	}
+
+	.jalur button[aria-current] {
+		font-weight: 600;
+		background: var(--utama-latar);
+	}
+
+	.kode {
+		font-size: 0.75rem;
+		color: var(--teks-redup);
+		font-variant-numeric: tabular-nums;
 	}
 </style>

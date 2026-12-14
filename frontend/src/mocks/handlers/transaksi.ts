@@ -445,10 +445,13 @@ export const transaksi = [
 	http.get('*/api/transaksi', ({ request }) => {
 		const akun = periksaHak('transaksi:baca');
 		if (akun instanceof Response) return akun;
-		const baris = db.data.transaksi
-			.filter(terlihat(akun))
-			.reverse()
-			.sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+		const cakupan = [...unitDiizinkan(akun, 'transaksi:baca')].join();
+		const baris = db.ingat(`daftar:${cakupan}`, () =>
+			db.data.transaksi
+				.filter(terlihat(akun))
+				.reverse()
+				.sort((a, b) => (a.tanggal < b.tanggal ? 1 : a.tanggal > b.tanggal ? -1 : 0))
+		);
 		return halamanDari(request, baris, (t) => [
 			t.nomorDokumen,
 			LABEL_JENIS[t.jenis],

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import Ikon from './Ikon.svelte';
 	import type { FullAutoFill, HTMLInputAttributes } from 'svelte/elements';
 
 	type Props = {
@@ -33,6 +34,7 @@
 	}: Props = $props();
 
 	const id = $props.id();
+	let terlihat = $state(false);
 	let keterangan = $derived(
 		[petunjuk && `${id}-petunjuk`, galat && `${id}-galat`].filter(Boolean).join(' ') || undefined
 	);
@@ -51,6 +53,29 @@
 		>
 			{@render children()}
 		</select>
+	{:else if type === 'password'}
+		<div class="sandi">
+			<input
+				{id}
+				{name}
+				type={terlihat ? 'text' : 'password'}
+				{value}
+				{autocomplete}
+				required={!opsional}
+				oninput={(event) => (value = event.currentTarget.value)}
+				aria-invalid={galat ? 'true' : undefined}
+				aria-describedby={keterangan}
+			/>
+			<button
+				type="button"
+				class="intip"
+				aria-label="Tampilkan sandi"
+				aria-pressed={terlihat}
+				onclick={() => (terlihat = !terlihat)}
+			>
+				<Ikon nama={terlihat ? 'mataTutup' : 'mata'} />
+			</button>
+		</div>
 	{:else}
 		<input
 			{id}
@@ -88,13 +113,35 @@
 		padding: 0.5rem 0.75rem;
 		font: inherit;
 		color: inherit;
-		background: #ffffff;
-		border: 1px solid #595959;
-		border-radius: 4px;
+		background: var(--permukaan);
+		border: 1px solid var(--teks-redup);
+		border-radius: var(--radius);
+	}
+
+	.sandi {
+		position: relative;
+	}
+
+	.sandi input {
+		padding-right: 3rem;
+	}
+
+	/* Menang atas gaya tombol kirim di halaman masuk. */
+	.sandi button.intip.intip {
+		position: absolute;
+		top: 0;
+		right: 0;
+		width: 2.75rem;
+		height: 100%;
+		min-height: 0;
+		padding: 0;
+		color: var(--teks-redup);
+		background: transparent;
+		border: 0;
 	}
 
 	[aria-invalid='true'] {
-		border: 2px solid #a4000f;
+		border: 2px solid var(--bahaya);
 	}
 
 	p {
@@ -103,10 +150,10 @@
 	}
 
 	.petunjuk {
-		color: #595959;
+		color: var(--teks-redup);
 	}
 
 	.galat {
-		color: #a4000f;
+		color: var(--bahaya);
 	}
 </style>

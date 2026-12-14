@@ -278,3 +278,20 @@ test('unit nonaktif tidak ditawarkan dan tanggal dibatasi sampai hari ini', asyn
 	const hariIni = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
 	await expect(page.getByLabel('Tanggal')).toHaveAttribute('max', hariIni);
 });
+
+test('form pengeluaran menampilkan sisa stok barang yang dipilih', async ({ page }) => {
+	await masuk(page);
+	await beli(page, 'BELI-001', '10', '5200');
+
+	await isiKeluar(page, 'KLR-001', '3');
+	const stok = baris(page).getByTestId('stok');
+	await expect(stok).toContainText('Sisa stok 10 pcs');
+	await expect(stok).toContainText('Setelah dikeluarkan 7 pcs');
+	await expect(stok).toContainText('BELI-001');
+
+	await baris(page).getByLabel('Jumlah', { exact: true }).fill('12');
+	await expect(stok).toContainText('Melebihi sisa stok, kurang 2 pcs');
+
+	await baris(page).getByLabel('Barang', { exact: true }).selectOption({ index: 0 });
+	await expect(baris(page).getByTestId('stok')).toHaveCount(0);
+});

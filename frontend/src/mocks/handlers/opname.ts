@@ -65,7 +65,7 @@ function bukuUnit(unitId: string, tanggal: string, lama: OpnameItem[] = []): Opn
 		.filter(
 			(b) =>
 				bergerak.has(b.id) ||
-				qtyUnit(db.data.transaksi, b.id, unitId, akhirSemester(tanggal)) > 0
+				qtyUnit(db.stok(b.id).kejadian, unitId, akhirSemester(tanggal)) > 0
 		)
 		.map((barang) => {
 			const { qtyFisik = null, asalItemId } = sebelumnya.get(barang.id) ?? {};
@@ -73,7 +73,7 @@ function bukuUnit(unitId: string, tanggal: string, lama: OpnameItem[] = []): Opn
 				barangId: barang.id,
 				barangNama: barang.nama,
 				satuanDasar: barang.satuanDasar,
-				qtyBuku: dariSen(qtyUnit(db.data.transaksi, barang.id, unitId, tanggal)),
+				qtyBuku: dariSen(qtyUnit(db.stok(barang.id).kejadian, unitId, tanggal)),
 				qtyFisik
 			};
 			if (asalItemId && kelebihan(item) > 0) item.asalItemId = asalItemId;
@@ -111,7 +111,7 @@ function cekAsal(opname: Opname, item: OpnameItem): string | null {
 export function opnameUsang(opname: Opname): string[] {
 	const { sampai } = rentangSemester(opname.tahun, opname.semester);
 	const qty = (barangId: string, tanggal: string) =>
-		qtyUnit(db.data.transaksi, barangId, opname.unitId, tanggal);
+		qtyUnit(db.stok(barangId).kejadian, opname.unitId, tanggal);
 	return barangUrut().flatMap((barang) => {
 		const buku = qty(barang.id, opname.tanggal);
 		const item = opname.item.find((i) => i.barangId === barang.id);

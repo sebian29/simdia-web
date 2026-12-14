@@ -4,15 +4,17 @@
 	import { ambil, api, GalatApi } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.d.ts';
 	import { sesi } from '#lib/auth.svelte.ts';
-	import { Daftar } from '#lib/daftar.svelte.ts';
+	import { Daftar, semuaBaris } from '#lib/daftar.svelte.ts';
 	import Formulir from '#lib/komponen/Formulir.svelte';
 	import Isian from '#lib/komponen/Isian.svelte';
+	import KepalaHalaman from '#lib/komponen/KepalaHalaman.svelte';
 	import Tabel, { type Kolom } from '#lib/komponen/Tabel.svelte';
 	import {
 		NAMA_SEMESTER,
 		NAMA_STATUS_OPNAME,
 		rentangSemester,
 		semesterDari,
+		tanggalPendek,
 		type Semester
 	} from '#lib/periode.ts';
 	import { cabangAktif } from '#lib/pohon.ts';
@@ -34,16 +36,21 @@
 	let nama = $state.raw<(id: string) => string>((id) => id);
 	let galat = $state('');
 
-	const daftar = new Daftar<Opname>((halaman) =>
-		ambil(api.GET('/api/opname', { params: { query: { halaman } } }))
+	const daftar = new Daftar<Opname>(() =>
+		semuaBaris((query) => ambil(api.GET('/api/opname', { params: { query } })))
 	);
 
 	const kolom = $derived<Kolom<Opname>[]>([
-		{ judul: 'Tanggal', isi: (o) => o.tanggal },
-		{ judul: 'Unit', isi: (o) => nama(o.unitId) },
-		{ judul: 'Semester', isi: (o) => `${NAMA_SEMESTER[o.semester]} ${o.tahun}` },
+		{ judul: 'Tanggal', saring: 'tanggal', isi: (o) => o.tanggal, tampil: (o) => tanggalPendek(o.tanggal) },
+		{ judul: 'Unit', saring: 'pilihan', isi: (o) => nama(o.unitId) },
+		{ judul: 'Semester', saring: 'pilihan', isi: (o) => `${NAMA_SEMESTER[o.semester]} ${o.tahun}` },
 		{ judul: 'Nomor berita acara', isi: (o) => o.nomorBa ?? '' },
-		{ judul: 'Status', isi: (o) => NAMA_STATUS_OPNAME[o.status] }
+		{
+			judul: 'Status',
+			saring: 'pilihan',
+			isi: (o) => NAMA_STATUS_OPNAME[o.status],
+			nada: (o) => (o.status === 'SAH' ? 'baik' : o.status === 'DRAF' ? 'peringatan' : 'buruk')
+		}
 	]);
 
 	async function muatPilihan() {
@@ -90,7 +97,10 @@
 
 <svelte:head><title>Stock opname - SIMDIA</title></svelte:head>
 
-<h1>Stock opname</h1>
+<KepalaHalaman
+	judul="Stock opname"
+	uraian="Hitung fisik persediaan per unit setiap akhir semester."
+/>
 
 {#if galat}
 	<p role="alert">{galat}</p>
@@ -98,7 +108,7 @@
 {/if}
 
 {#if sesi.punya('opname:kelola')}
-	<section class="baru" aria-labelledby="judul-baru">
+	<section class="form-baris" aria-labelledby="judul-baru">
 		<h2 id="judul-baru">Opname baru</h2>
 		<p>Draf untuk unit dan semester yang sama akan diganti.</p>
 		<Formulir
@@ -149,9 +159,6 @@
 	judul="Daftar opname"
 	{kolom}
 	data={daftar.data}
-	total={daftar.total}
-	halaman={daftar.halaman}
-	onhalaman={(halaman) => daftar.muat(halaman)}
 	memuat={daftar.memuat}
 	galat={daftar.galat}
 	onulang={() => daftar.muat()}
@@ -159,9 +166,3 @@
 	aksi={rincian}
 />
 
-<style>
-	.baru {
-		max-width: 32rem;
-		margin-bottom: 2rem;
-	}
-</style>

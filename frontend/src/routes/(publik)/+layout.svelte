@@ -1,57 +1,100 @@
 <script lang="ts">
+	import Ikon from '#lib/komponen/Ikon.svelte';
+	import TombolTema from '#lib/komponen/TombolTema.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 </script>
 
+<div class="pojok"><TombolTema /></div>
+
 <main>
-	<p class="nama">SIMDIA</p>
-	{@render children()}
+	<span class="logo" aria-hidden="true"><Ikon nama="barang" /></span>
+	<p class="nama">SIMDIA<small>Sistem Informasi Persediaan Barang</small></p>
+	<div class="kartu">
+		{@render children()}
+	</div>
 </main>
 
 <style>
+	.pojok {
+		position: absolute;
+		top: 0.75rem;
+		right: 0.75rem;
+	}
+
+	.logo {
+		display: grid;
+		place-items: center;
+		align-self: center;
+		width: 3rem;
+		height: 3rem;
+		margin-bottom: 0.75rem;
+		color: var(--atas-utama);
+		background: var(--utama);
+		border-radius: var(--radius-kartu);
+	}
+
 	main {
-		max-width: 26rem;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		max-width: 28rem;
+		min-height: 100vh;
 		margin: 0 auto;
 		padding: 2rem 1rem;
 	}
 
 	.nama {
-		margin: 0;
+		margin: 0 0 1rem;
+		font-size: 1.5rem;
 		font-weight: 700;
+		text-align: center;
+		color: var(--teks);
+	}
+
+	.nama small {
+		display: block;
+		font-size: 0.875rem;
+		font-weight: 400;
+		color: var(--teks-redup);
+	}
+
+	.kartu {
+		padding: 1.75rem;
 	}
 
 	main :global(h1) {
-		margin-top: 0.5rem;
+		margin-top: 0;
+		font-size: 1.25rem;
 	}
 
-	main :global(button) {
+	main :global(button[type='submit']) {
 		width: 100%;
-		min-height: 2.75rem;
-		padding: 0 1rem;
-		font: inherit;
 		font-weight: 600;
-		color: #ffffff;
-		background: #0b3d91;
-		border: 1px solid #0b3d91;
-		border-radius: 4px;
-		cursor: pointer;
+		color: var(--atas-utama);
+		background: var(--utama);
+		border-color: var(--utama);
 	}
 
-	main :global(button:disabled) {
-		color: #1a1a1a;
-		background: #d9d9d9;
-		border-color: #595959;
+	main :global(button[type='submit']:hover:not(:disabled)) {
+		background: var(--utama-gelap);
+	}
+
+	main :global(button[type='submit']:disabled) {
+		color: var(--teks-redup);
+		background: var(--garis);
+		border-color: var(--garis-kuat);
 		cursor: progress;
 	}
 
 	main :global(button.sekunder) {
-		color: #0b3d91;
-		background: #ffffff;
+		color: var(--utama);
+		background: var(--permukaan);
 	}
 
 	main :global([role='alert']) {
-		color: #a4000f;
+		color: var(--bahaya);
 		font-weight: 600;
 	}
 

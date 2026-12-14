@@ -11,6 +11,7 @@ async function masuk(page: Page, email: string, password = SANDI) {
 }
 
 async function keluar(page: Page) {
+	await page.getByRole('button', { name: /^Akun / }).click();
 	await page.getByRole('button', { name: 'Keluar' }).click();
 	await expect(page).toHaveURL(/\/masuk$/);
 }
@@ -18,7 +19,7 @@ async function keluar(page: Page) {
 async function buka(page: Page, menu: string) {
 	await page
 		.getByRole('navigation', { name: 'Menu utama' })
-		.getByRole('link', { name: menu })
+		.getByRole('link', { name: menu, exact: true })
 		.click();
 	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 }
@@ -176,9 +177,8 @@ test('tabel menampilkan keadaan memuat, galat, dan kosong', async ({ page }) => 
 	await page.getByRole('button', { name: 'Coba lagi' }).click();
 	await expect(baris(page, 'LOGIN_BERHASIL')).toBeVisible();
 
-	await page.getByLabel('Pelaku').fill('tidak-ada-sama-sekali');
-	await page.getByRole('button', { name: 'Terapkan' }).click();
-	await expect(page.getByText('Tidak ada catatan yang cocok')).toBeVisible();
+	await page.getByLabel('Cari', { exact: true }).fill('tidak-ada-sama-sekali');
+	await expect(page.getByText('Tidak ada baris yang cocok dengan saringan.')).toBeVisible();
 });
 
 test('tabel berpindah halaman', async ({ page }) => {

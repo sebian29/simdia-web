@@ -1,4 +1,6 @@
 <script lang="ts">
+	import type { Component } from 'svelte';
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ambil, api, GalatApi } from '#lib/api/client.ts';
@@ -10,6 +12,25 @@
 	const formulir = new Formulir();
 	let email = $state('');
 	let password = $state('');
+
+	let AkunDemo = $state.raw<Component<{
+		onpilih: (email: string, password: string) => void;
+	}> | null>(null);
+
+	onMount(async () => {
+		// Harus import.meta.env: chunk berisi password contoh tidak boleh masuk build produksi.
+		if (import.meta.env.PUBLIC_MOCK === '1') {
+			AkunDemo = (await import('../../../mocks/AkunDemo.svelte')).default;
+		}
+	});
+
+	function isiAkun(emailAkun: string, sandi: string) {
+		email = emailAkun;
+		password = sandi;
+		formulir.errors = {};
+		formulir.pesan = '';
+		document.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus();
+	}
 
 	async function masuk() {
 		await siapkanCsrf();
@@ -56,3 +77,5 @@
 
 <p><a href="/lupa-password">Lupa password</a></p>
 <p>Belum punya akun? <a href="/daftar">Daftar</a></p>
+
+{#if AkunDemo}<AkunDemo onpilih={isiAkun} />{/if}

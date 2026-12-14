@@ -43,7 +43,7 @@
 
 <style>
 	[role='alert'] {
-		color: #a4000f;
+		color: var(--bahaya);
 		font-weight: 600;
 	}
 

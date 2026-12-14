@@ -2,8 +2,25 @@
 <html lang="id">
 	<head>
 		<meta charset="utf-8" />
+		<!-- Belum ada ikon resmi; ini mencegah permintaan favicon yang gagal. -->
+		<link rel="icon" href="data:," />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="text-scale" content="scale" />
+		<script>
+			// Dijalankan sebelum halaman digambar supaya tema tidak berkedip.
+			(() => {
+				let p = {};
+				try {
+					p = JSON.parse(localStorage.getItem('simdia-tema') ?? '{}');
+				} catch {}
+				const sistem = matchMedia('(prefers-color-scheme: dark)').matches;
+				const gelap = p.tema === 'gelap' || (p.tema !== 'terang' && sistem);
+				const data = document.documentElement.dataset;
+				data.tema = gelap ? 'gelap' : 'terang';
+				data.aksen = p.aksen ?? 'hijau';
+				data.padat = String(p.padat ?? false);
+			})();
+		</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">

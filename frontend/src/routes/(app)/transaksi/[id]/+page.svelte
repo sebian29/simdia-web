@@ -7,6 +7,8 @@
 	import Dialog from '#lib/komponen/Dialog.svelte';
 	import Formulir from '#lib/komponen/Formulir.svelte';
 	import Isian from '#lib/komponen/Isian.svelte';
+	import KepalaHalaman from '#lib/komponen/KepalaHalaman.svelte';
+	import Tabel, { type Kolom } from '#lib/komponen/Tabel.svelte';
 	import {
 		adalahMasuk,
 		berbiaya,
@@ -14,6 +16,7 @@
 		LABEL_BIAYA,
 		LABEL_JENIS
 	} from '#lib/transaksi.ts';
+	import { tanggalPendek } from '#lib/periode.ts';
 	import { cekWajib } from '#lib/validasi.ts';
 	import { namaUnit } from '#lib/unit.ts';
 
@@ -25,6 +28,16 @@
 	let galat = $state('');
 	/** null bila dialog pembatalan tertutup. */
 	let alasan = $state<string | null>(null);
+
+	type Alokasi = Item['alokasi'][number];
+
+	const kolomAlokasi = (i: Item): Kolom<Alokasi>[] => [
+		{ judul: 'Dokumen penerimaan', isi: (a) => a.lapisanDokumen },
+		{ judul: 'Tanggal beli', isi: (a) => a.tanggalBeli, tampil: (a) => tanggalPendek(a.tanggalBeli) },
+		{ judul: 'Jumlah', isi: (a) => `${tulisJumlah(a.qtyDasar)} ${i.satuanDasar}` },
+		{ judul: `Harga per ${i.satuanDasar}`, isi: (a) => `≈ ${perDasar(a.nilai, a.qtyDasar)}` },
+		{ judul: 'Nilai', isi: (a) => rupiah(a.nilai), angka: (a) => Number(a.nilai) }
+	];
 
 	async function muat(id: string) {
 		galat = '';
@@ -72,59 +85,95 @@
 
 <svelte:head><title>{transaksi?.nomorDokumen ?? 'Transaksi'} - SIMDIA</title></svelte:head>
 
-<p><a href="/transaksi">Kembali ke daftar transaksi</a></p>
-
-{#if galat}
-	<h1>Transaksi</h1>
-	<p role="alert">{galat}</p>
-	<button type="button" onclick={() => muat(page.params.id!)}>Coba lagi</button>
-{:else if !transaksi}
-	<p role="status">Memuat data...</p>
+{#if !transaksi}
+	<KepalaHalaman judul="Transaksi" induk={{ href: '/transaksi', label: 'Daftar transaksi' }} />
+	{#if galat}
+		<p role="alert">{galat}</p>
+		<button type="button" onclick={() => muat(page.params.id!)}>Coba lagi</button>
+	{:else}
+		<p role="status">Memuat data...</p>
+	{/if}
 {:else}
 	{@const t = transaksi}
 	{@const masuk = adalahMasuk(t.jenis)}
-	<h1>Transaksi {t.nomorDokumen}</h1>
+	<KepalaHalaman
+		judul="Transaksi {t.nomorDokumen}"
+		induk={{ href: '/transaksi', label: 'Daftar transaksi' }}
+	>
+		{#snippet aksi()}
+			{#if t.status === 'AKTIF' && !t.opnameId && sesi.punya('transaksi:batalkan')}
+				<button type="button" class="bahaya" onclick={() => (alasan = '')}>Batalkan transaksi</button>
+			{/if}
+		{/snippet}
+	</KepalaHalaman>
 
-	<dl>
-		<dt>Jenis</dt>
-		<dd>{LABEL_JENIS[t.jenis]}</dd>
-		<dt>Tanggal</dt>
-		<dd>{t.tanggal}</dd>
-		<dt>Unit kerja</dt>
-		<dd>{unit(t.unitId)}</dd>
-		{#if t.unitTujuanId}
-			<dt>Unit tujuan</dt>
-			<dd>{unit(t.unitTujuanId)}</dd>
-		{/if}
-		{#if t.penerima}
-			<dt>Penerima</dt>
-			<dd>{t.penerima}</dd>
-		{/if}
-		{#if t.sumber}
-			<dt>Sumber</dt>
-			<dd>{t.sumber}</dd>
-		{/if}
-		{#if t.keterangan}
-			<dt>Keterangan</dt>
-			<dd>{t.keterangan}</dd>
-		{/if}
-		<dt>Status</dt>
-		<dd>{t.status === 'AKTIF' ? 'Aktif' : 'Dibatalkan'}</dd>
-		{#if t.opnameId}
-			<dt>Asal</dt>
-			<dd>
-				{#if sesi.punya('opname:baca')}
-					<a href="/opname/{t.opnameId}">Koreksi hasil stock opname</a>
-				{:else}
-					Koreksi hasil stock opname
-				{/if}
-			</dd>
-		{/if}
-		{#if t.alasanBatal}
-			<dt>Alasan batal</dt>
-			<dd>{t.alasanBatal}</dd>
-		{/if}
-	</dl>
+	<div class="ringkasan">
+		<dl class="rinci">
+			<div>
+				<dt>Jenis</dt>
+				<dd>{LABEL_JENIS[t.jenis]}</dd>
+			</div>
+			<div>
+				<dt>Tanggal</dt>
+				<dd>{tanggalPendek(t.tanggal)}</dd>
+			</div>
+			<div>
+				<dt>Unit kerja</dt>
+				<dd>{unit(t.unitId)}</dd>
+			</div>
+			{#if t.unitTujuanId}
+				<div>
+					<dt>Unit tujuan</dt>
+					<dd>{unit(t.unitTujuanId)}</dd>
+				</div>
+			{/if}
+			{#if t.penerima}
+				<div>
+					<dt>Penerima</dt>
+					<dd>{t.penerima}</dd>
+				</div>
+			{/if}
+			{#if t.sumber}
+				<div>
+					<dt>Sumber</dt>
+					<dd>{t.sumber}</dd>
+				</div>
+			{/if}
+			{#if t.keterangan}
+				<div>
+					<dt>Keterangan</dt>
+					<dd>{t.keterangan}</dd>
+				</div>
+			{/if}
+			<div>
+				<dt>Status</dt>
+				<dd>
+					<span class="lencana {t.status === 'AKTIF' ? 'baik' : 'buruk'}">
+						{t.status === 'AKTIF' ? 'Aktif' : 'Dibatalkan'}
+					</span>
+				</dd>
+			</div>
+			{#if t.opnameId}
+				<div>
+					<dt>Asal</dt>
+					<dd>
+						{#if sesi.punya('opname:baca')}
+							<a href="/opname/{t.opnameId}">Koreksi hasil stock opname</a>
+						{:else}
+							Koreksi hasil stock opname
+						{/if}
+					</dd>
+				</div>
+			{/if}
+			{#if t.alasanBatal}
+				<div>
+					<dt>Alasan batal</dt>
+					<dd>{t.alasanBatal}</dd>
+				</div>
+			{/if}
+		</dl>
+		<p data-testid="total" class="total">Total {rupiah(t.total)}</p>
+	</div>
 
 	{#each t.item as i (i.id)}
 		<section>
@@ -144,33 +193,13 @@
 			</p>
 
 			{#if !masuk}
-				<!-- Bisa difokus supaya tabel lebar dapat digeser dengan papan ketik. -->
-				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-				<div class="gulung" role="region" aria-label="Alokasi {i.barangNama}" tabindex="0">
-					<table>
-						<caption>Alokasi harga beli {i.barangNama}</caption>
-						<thead>
-							<tr>
-								<th scope="col">Dokumen penerimaan</th>
-								<th scope="col">Tanggal beli</th>
-								<th scope="col">Jumlah</th>
-								<th scope="col">Harga per {i.satuanDasar}</th>
-								<th scope="col">Nilai</th>
-							</tr>
-						</thead>
-						<tbody>
-							{#each i.alokasi as a, n (n)}
-								<tr>
-									<td>{a.lapisanDokumen}</td>
-									<td>{a.tanggalBeli}</td>
-									<td>{tulisJumlah(a.qtyDasar)} {i.satuanDasar}</td>
-									<td>≈ {perDasar(a.nilai, a.qtyDasar)}</td>
-									<td>{rupiah(a.nilai)}</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
+				<Tabel
+					judul="Alokasi harga beli {i.barangNama}"
+					labelCari="Cari alokasi {i.barangNama}"
+					kolom={kolomAlokasi(i)}
+					data={i.alokasi}
+					ukuranAwal={10}
+				/>
 			{/if}
 		</section>
 	{/each}
@@ -185,12 +214,6 @@
 				</li>
 			{/each}
 		</ul>
-	{/if}
-
-	<p data-testid="total" class="total">Total {rupiah(t.total)}</p>
-
-	{#if t.status === 'AKTIF' && !t.opnameId && sesi.punya('transaksi:batalkan')}
-		<button type="button" onclick={() => (alasan = '')}>Batalkan transaksi</button>
 	{/if}
 {/if}
 
@@ -211,13 +234,23 @@
 </Dialog>
 
 <style>
-	dt {
-		font-weight: 600;
+	.ringkasan {
+		margin-bottom: 1.5rem;
+		padding: 1.25rem;
+		background: var(--permukaan);
+		border: 1px solid var(--garis);
+		border-radius: var(--radius-kartu);
+		box-shadow: var(--bayang);
 	}
 
-	dd {
-		margin: 0 0 0.5rem;
-		overflow-wrap: anywhere;
+	.total {
+		margin: 1rem 0 0;
+		padding-top: 1rem;
+		font-size: 1.5rem;
+		font-weight: 700;
+		text-align: right;
+		font-variant-numeric: tabular-nums;
+		border-top: 1px solid var(--garis);
 	}
 
 	section {
@@ -228,38 +261,5 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.25rem 1.25rem;
-	}
-
-	.gulung {
-		overflow-x: auto;
-	}
-
-	table {
-		width: 100%;
-		max-width: 56rem;
-		border-collapse: collapse;
-	}
-
-	caption {
-		text-align: left;
-		font-weight: 600;
-		margin-bottom: 0.25rem;
-	}
-
-	th,
-	td {
-		padding: 0.5rem 0.75rem;
-		text-align: left;
-		border-bottom: 1px solid #c4c4c4;
-		white-space: nowrap;
-	}
-
-	th {
-		background: #f2f2f2;
-	}
-
-	.total {
-		font-size: 1.25rem;
-		font-weight: 700;
 	}
 </style>

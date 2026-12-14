@@ -12,13 +12,14 @@ async function masuk(page: Page, email = 'pengguna@contoh.test') {
 }
 
 async function gantiAkun(page: Page, email: string) {
+	await page.getByRole('button', { name: /^Akun / }).click();
 	await page.getByRole('button', { name: 'Keluar' }).click();
 	await expect(page.getByLabel('Email')).toBeVisible();
 	await masuk(page, email);
 }
 
 const menu = (page: Page, nama: string) =>
-	page.getByRole('navigation', { name: 'Menu utama' }).getByRole('link', { name: nama }).click();
+	page.getByRole('navigation', { name: 'Menu utama' }).getByRole('link', { name: nama, exact: true }).click();
 
 const judul = (page: Page, nama: string) =>
 	expect(page.getByRole('heading', { level: 1, name: nama })).toBeVisible();
@@ -90,14 +91,12 @@ async function aturPeriode(page: Page, unit: string) {
 
 async function bukaLaporan(page: Page, nama: string, periode = 'Semester I') {
 	await menu(page, 'Laporan');
-	await page.getByRole('main').getByRole('link', { name: nama }).click();
+	await page.getByRole('main').getByRole('link', { name: nama, exact: true }).click();
 	await judul(page, nama);
 	await page.getByLabel('Unit kerja').selectOption({ label: 'Dinas Contoh A' });
-	await page.getByLabel('Tahun').fill('2026');
-	await page.getByLabel('Periode', { exact: true }).selectOption({ label: periode });
+	await page.getByLabel('Tahun', { exact: true }).selectOption('2026');
+	await page.getByLabel(periode, { exact: true }).check();
 }
-
-const tampilkan = (page: Page) => page.getByRole('button', { name: 'Tampilkan' }).click();
 
 /** "1.070.000,50" menjadi 107000050 sen. */
 const sen = (teks: string) => Math.round(Number(teks.replaceAll('.', '').replace(',', '.')) * 100);
@@ -184,7 +183,6 @@ test('laporan persediaan menampilkan total yang seimbang, kepala, dan tanda tang
 	await tercatat(page, 'KLR-001');
 
 	await bukaLaporan(page, 'Laporan Persediaan');
-	await tampilkan(page);
 
 	const tabel = page.getByRole('table', { name: 'Laporan Persediaan' });
 	// `allTextContents` tidak menunggu, jadi tunggu laporannya tampil dulu.
@@ -202,8 +200,17 @@ test('laporan persediaan menampilkan total yang seimbang, kepala, dan tanda tang
 	await expect(page.getByRole('main')).toContainText('Pengguna Barang');
 	await expect(page.getByRole('main')).toContainText('Pejabat Contoh 2');
 
-	await page.getByRole('button', { name: 'Unduh PDF' }).click();
-	await expect(page.getByRole('main')).toContainText('Tersedia setelah backend tersambung');
+	for (const [pilihan, akhiran] of [
+		['Excel (.xlsx)', 'xlsx'],
+		['PDF (.pdf)', 'pdf']
+	]) {
+		await page.getByRole('button', { name: 'Ekspor' }).click();
+		const unduhan = page.waitForEvent('download');
+		await page.getByRole('button', { name: pilihan }).click();
+		expect((await unduhan).suggestedFilename()).toBe(
+			`persediaan-2026-01-01-2026-06-30.${akhiran}`
+		);
+	}
 
 	await page.emulateMedia({ media: 'print' });
 	await expect(page.getByRole('navigation', { name: 'Menu utama' })).toBeHidden();
@@ -220,7 +227,6 @@ test('kartu barang menampilkan harga beli tiap lapisan', async ({ page }) => {
 
 	await bukaLaporan(page, 'Kartu Barang Persediaan');
 	await page.getByLabel('Barang', { exact: true }).selectOption({ label: 'Pulpen' });
-	await tampilkan(page);
 
 	const keluar = page
 		.getByRole('table', { name: 'Kartu Barang Persediaan' })

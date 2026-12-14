@@ -3,18 +3,19 @@
 	import { ambil, api, GalatApi } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.d.ts';
 	import { sesi } from '#lib/auth.svelte.ts';
-	import { Daftar } from '#lib/daftar.svelte.ts';
+	import { Daftar, semuaBaris } from '#lib/daftar.svelte.ts';
 	import Dialog from '#lib/komponen/Dialog.svelte';
 	import Formulir from '#lib/komponen/Formulir.svelte';
 	import Isian from '#lib/komponen/Isian.svelte';
+	import KepalaHalaman from '#lib/komponen/KepalaHalaman.svelte';
 	import Tabel, { type Kolom } from '#lib/komponen/Tabel.svelte';
 	import { cekWajib } from '#lib/validasi.ts';
 
 	type Peran = components['schemas']['Peran'];
 	type Hak = components['schemas']['Hak'];
 
-	const daftar = new Daftar<Peran>((halaman) =>
-		ambil(api.GET('/api/peran', { params: { query: { halaman } } }))
+	const daftar = new Daftar<Peran>(() =>
+		semuaBaris((query) => ambil(api.GET('/api/peran', { params: { query } })))
 	);
 	let semuaHak = $state<Hak[]>([]);
 	let galatHak = $state('');
@@ -25,7 +26,7 @@
 	const kolom: Kolom<Peran>[] = [
 		{ judul: 'Kode', isi: (p) => p.kode },
 		{ judul: 'Nama', isi: (p) => p.nama },
-		{ judul: 'Hak', isi: (p) => p.hak.join(', ') || '-' }
+		{ judul: 'Hak', isi: (p) => p.hak.join(', ') || '-', butir: (p) => p.hak }
 	];
 
 	onMount(async () => {
@@ -58,11 +59,17 @@
 
 <svelte:head><title>Peran - SIMDIA</title></svelte:head>
 
-<h1>Peran</h1>
-
-<button type="button" onclick={() => (isian = { id: null, kode: '', nama: '', hak: [] })}>
-	Tambah peran
-</button>
+<KepalaHalaman judul="Peran" uraian="Kumpulan hak yang diberikan ke akun per unit kerja.">
+	{#snippet aksi()}
+		<button
+			type="button"
+			class="utama"
+			onclick={() => (isian = { id: null, kode: '', nama: '', hak: [] })}
+		>
+			Tambah peran
+		</button>
+	{/snippet}
+</KepalaHalaman>
 
 <p role="alert">{galatHak}</p>
 
@@ -70,9 +77,6 @@
 	judul="Daftar peran"
 	{kolom}
 	data={daftar.data}
-	total={daftar.total}
-	halaman={daftar.halaman}
-	onhalaman={(halaman) => daftar.muat(halaman)}
 	memuat={daftar.memuat}
 	galat={daftar.galat}
 	onulang={() => daftar.muat()}
@@ -129,13 +133,13 @@
 
 <style>
 	[role='alert'] {
-		color: #a4000f;
+		color: var(--bahaya);
 	}
 
 	fieldset {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
-		border: 1px solid #c4c4c4;
+		border: 1px solid var(--garis);
 	}
 
 	label {

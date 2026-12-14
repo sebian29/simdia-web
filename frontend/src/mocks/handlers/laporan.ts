@@ -7,7 +7,7 @@ import { turunan } from '#lib/pohon.ts';
 import { hargaPerDasar, LABEL_JENIS } from '#lib/transaksi.ts';
 import { db, type DataMock } from '../db.ts';
 import { nilaiBarang, type Sisa } from '../penilaian.ts';
-import { idAsal, kejadianBarang, sisaLapisan, type Sumber } from '../stok.ts';
+import { idAsal, sisaLapisan, type Sumber } from '../stok.ts';
 import { periksaHak, tidakBerhak, tidakDitemukan, unitDiizinkan } from './akses.ts';
 import { galat, tidakSah } from './galat.ts';
 
@@ -58,7 +58,7 @@ function beliLapisan(sumber: Sumber, lapisanId: string) {
 
 /** Seluruh gerak satu barang di semua unit; transfer keluar dari asal lalu masuk di tujuan. */
 function gerakBarang(barang: Barang): Gerak[] {
-	const { kejadian, sumber } = kejadianBarang(db.data.transaksi, barang.id);
+	const { kejadian, sumber } = db.stok(barang.id);
 	const { alokasi } = nilaiBarang(kejadian);
 	return kejadian.flatMap((k) => {
 		const { transaksi, item } = sumber.get(k.id)!;
@@ -96,7 +96,7 @@ function gerakBarang(barang: Barang): Gerak[] {
 /** Gerak dalam cakupan dan periode, urut tanggal lalu urutan catat. */
 function gerak(p: Permintaan, barang = db.data.barang): Gerak[] {
 	return barang
-		.flatMap(gerakBarang)
+		.flatMap((b) => db.ingat(`gerak:${b.id}`, () => gerakBarang(b)))
 		.filter(
 			(g) =>
 				p.unit.has(g.unitId) && g.transaksi.tanggal >= p.dari && g.transaksi.tanggal <= p.sampai
@@ -211,7 +211,7 @@ function kartuBarang(p: Permintaan): Isi {
 		'Saldo jumlah',
 		'Saldo (Rp)'
 	];
-	const { kejadian, sumber } = kejadianBarang(db.data.transaksi, barang.id);
+	const { kejadian, sumber } = db.stok(barang.id);
 	const awal = sisaLapisan(kejadian, (t) => t < p.dari).filter((s) => p.unit.has(s.unitId));
 	const dalam = gerak(p, [barang]);
 	const saldo = { qty: 0, nilai: 0 };
@@ -295,7 +295,7 @@ function persediaan(p: Permintaan): Isi {
 	const semua = [...db.data.barang]
 		.sort((a, b) => a.nama.localeCompare(b.nama, 'id'))
 		.map((barang) => {
-			const { kejadian } = kejadianBarang(db.data.transaksi, barang.id);
+			const { kejadian } = db.stok(barang.id);
 			const saldo = (lolos: (tanggal: string) => boolean) => {
 				const sisa = sisaLapisan(kejadian, lolos).filter((s) => p.unit.has(s.unitId));
 				return [jumlah(sisa, (s) => s.qty), jumlah(sisa, (s) => s.nilai)];

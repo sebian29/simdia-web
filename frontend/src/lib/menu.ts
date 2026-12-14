@@ -1,16 +1,28 @@
-export type MenuItem = { href: string; label: string; hak: string };
+import type { NamaIkon } from './komponen/Ikon.svelte';
+
+export type GrupMenu = 'Persediaan' | 'Data induk' | 'Administrasi';
+export type MenuItem = { href: string; label: string; hak: string; grup: GrupMenu; ikon: NamaIkon };
+
+const butir = (href: string, label: string, hak: string, grup: GrupMenu, ikon: NamaIkon) => ({
+	href,
+	label,
+	hak,
+	grup,
+	ikon
+});
 
 const MENU: MenuItem[] = [
-	{ href: '/transaksi', label: 'Transaksi', hak: 'transaksi:baca' },
-	{ href: '/opname', label: 'Stock opname', hak: 'opname:baca' },
-	{ href: '/laporan', label: 'Laporan', hak: 'laporan:baca' },
-	{ href: '/barang', label: 'Barang', hak: 'barang:baca' },
-	{ href: '/kodefikasi', label: 'Kodefikasi', hak: 'kodefikasi:baca' },
-	{ href: '/unit', label: 'Unit kerja', hak: 'unit:baca' },
-	{ href: '/pengguna', label: 'Pengguna', hak: 'pengguna:baca' },
-	{ href: '/peran', label: 'Peran', hak: 'peran:kelola' },
-	{ href: '/audit', label: 'Log audit', hak: 'audit:baca' },
-	{ href: '/periode', label: 'Periode', hak: 'periode:kelola' }
+	butir('/transaksi', 'Transaksi', 'transaksi:baca', 'Persediaan', 'transaksi'),
+	butir('/opname', 'Stock opname', 'opname:baca', 'Persediaan', 'opname'),
+	butir('/laporan', 'Laporan', 'laporan:baca', 'Persediaan', 'laporan'),
+	butir('/barang', 'Barang', 'barang:baca', 'Data induk', 'barang'),
+	butir('/kodefikasi', 'Kodefikasi', 'kodefikasi:baca', 'Data induk', 'kodefikasi'),
+	butir('/satuan', 'Satuan barang', 'barang:baca', 'Data induk', 'satuan'),
+	butir('/unit', 'Unit kerja', 'unit:baca', 'Data induk', 'unit'),
+	butir('/pengguna', 'Pengguna', 'pengguna:baca', 'Administrasi', 'pengguna'),
+	butir('/peran', 'Peran', 'peran:kelola', 'Administrasi', 'peran'),
+	butir('/audit', 'Log audit', 'audit:baca', 'Administrasi', 'audit'),
+	butir('/periode', 'Periode', 'periode:kelola', 'Administrasi', 'periode')
 ];
 
 export function menuUntuk(hak: string[]): MenuItem[] {

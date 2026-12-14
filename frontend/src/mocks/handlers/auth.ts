@@ -9,6 +9,9 @@ import { badan, galat, tidakSah } from './galat.ts';
 type Skema = components['schemas'];
 
 const MASA_TOKEN = 30 * 60_000;
+const FOTO_SAH = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+const TEMA = ['sistem', 'terang', 'gelap'];
+const AKSEN = ['hijau', 'biru', 'ungu', 'jingga'];
 
 const BEBAS_SAAT_WAJIB_GANTI = [
 	'/api/auth/csrf',
@@ -31,6 +34,9 @@ function saya(akun: AkunMock): Skema['Saya'] {
 		id: akun.id,
 		nama: akun.nama,
 		email: akun.email,
+		nip: akun.nip,
+		foto: akun.foto ?? null,
+		preferensi: akun.preferensi ?? { tema: 'sistem', aksen: 'hijau', padat: false },
 		peran: akun.peran,
 		hak: hakEfektif(akun),
 		wajibGantiPassword: akun.wajibGantiPassword
@@ -44,7 +50,10 @@ export const auth = [
 	http.all('*/api/*', ({ request }) => {
 		const { pathname } = new URL(request.url);
 		// Pola di atas juga cocok dengan modul dev seperti /src/lib/api/client.ts.
-		if (!pathname.startsWith('/api/') || BEBAS_SAAT_WAJIB_GANTI.includes(pathname)) return;
+		if (!pathname.startsWith('/api/')) return;
+		// Dari daftar bebas, /api/auth/saya hanya untuk dibaca.
+		const ubahSaya = pathname === '/api/auth/saya' && request.method === 'PATCH';
+		if (BEBAS_SAAT_WAJIB_GANTI.includes(pathname) && !ubahSaya) return;
 		if (akunSesi()?.wajibGantiPassword) {
 			return galat(403, 'WAJIB_GANTI_PASSWORD', 'Ganti password awal terlebih dahulu');
 		}
@@ -55,6 +64,32 @@ export const auth = [
 	http.get('*/api/auth/saya', () => {
 		const akun = akunSesi();
 		if (!akun) return galat(401, 'BELUM_MASUK', 'Silakan masuk');
+		return HttpResponse.json(saya(akun));
+	}),
+
+	http.patch('*/api/auth/saya', async ({ request }) => {
+		const akun = akunSesi();
+		if (!akun) return galat(401, 'BELUM_MASUK', 'Silakan masuk');
+
+		const { foto, preferensi } = await badan<Skema['ProfilInput']>(request);
+		const salah = tidakSah({
+			foto:
+				!foto || (FOTO_SAH.test(foto) && foto.length <= 200_000)
+					? null
+					: 'Foto harus gambar JPEG, PNG, atau WebP yang kecil',
+			preferensi:
+				!preferensi ||
+				(TEMA.includes(preferensi.tema) &&
+					AKSEN.includes(preferensi.aksen) &&
+					typeof preferensi.padat === 'boolean')
+					? null
+					: 'Pilihan tampilan tidak dikenal'
+		});
+		if (salah) return salah;
+
+		if (foto !== undefined) akun.foto = foto;
+		if (preferensi) akun.preferensi = preferensi;
+		db.simpan();
 		return HttpResponse.json(saya(akun));
 	}),
 

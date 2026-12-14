@@ -2,25 +2,20 @@ import { expect, test } from 'vitest';
 import { GalatApi } from './api/client.ts';
 import { Daftar } from './daftar.svelte.ts';
 
-test('sebelum dimuat data null, sesudahnya berisi halaman yang diminta', async () => {
-	const daftar = new Daftar(async (halaman) => ({ data: [`h${halaman}`], total: 41 }));
+test('sebelum dimuat data null, sesudahnya berisi seluruh baris', async () => {
+	const daftar = new Daftar(async () => ['a', 'b']);
 	expect(daftar.data).toBeNull();
 
-	await daftar.muat(3);
+	await daftar.muat();
 
-	expect([daftar.data, daftar.total, daftar.halaman, daftar.memuat]).toEqual([
-		['h3'],
-		41,
-		3,
-		false
-	]);
+	expect([daftar.data, daftar.memuat]).toEqual([['a', 'b'], false]);
 });
 
 test('galat API disimpan, dimuat ulang menghapusnya', async () => {
 	let putus = true;
 	const daftar = new Daftar(async () => {
 		if (putus) throw new GalatApi(0, 'TIDAK_TERHUBUNG', 'Tidak dapat menghubungi server');
-		return { data: [], total: 0 };
+		return [];
 	});
 
 	await daftar.muat();
@@ -34,28 +29,18 @@ test('galat API disimpan, dimuat ulang menghapusnya', async () => {
 test('balasan lama yang datang terlambat diabaikan', async () => {
 	const selesai: (() => void)[] = [];
 	const daftar = new Daftar(
-		(halaman) =>
-			new Promise<{ data: number[]; total: number }>((beres) =>
-				selesai.push(() => beres({ data: [halaman], total: 40 }))
-			)
+		() =>
+			new Promise<number[]>((beres) => {
+				const nomor = selesai.length + 1;
+				selesai.push(() => beres([nomor]));
+			})
 	);
 
-	const lama = daftar.muat(1);
-	const baru = daftar.muat(2);
+	const lama = daftar.muat();
+	const baru = daftar.muat();
 	selesai[1]();
 	selesai[0]();
 	await Promise.all([lama, baru]);
 
-	expect([daftar.data, daftar.halaman]).toEqual([[2], 2]);
-});
-
-test('halaman yang sudah kosong mundur ke halaman terakhir yang berisi', async () => {
-	const daftar = new Daftar(async (halaman) => ({
-		data: halaman === 1 ? ['a'] : [],
-		total: 1
-	}));
-
-	await daftar.muat(2);
-
-	expect([daftar.halaman, daftar.data]).toEqual([1, ['a']]);
+	expect(daftar.data).toEqual([2]);
 });

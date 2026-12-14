@@ -3,10 +3,11 @@
 	import { ambil, api, GalatApi } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.d.ts';
 	import { sesi } from '#lib/auth.svelte.ts';
-	import { Daftar } from '#lib/daftar.svelte.ts';
+	import { Daftar, semuaBaris } from '#lib/daftar.svelte.ts';
 	import Dialog from '#lib/komponen/Dialog.svelte';
 	import Formulir from '#lib/komponen/Formulir.svelte';
 	import Isian from '#lib/komponen/Isian.svelte';
+	import KepalaHalaman from '#lib/komponen/KepalaHalaman.svelte';
 	import Tabel, { type Kolom } from '#lib/komponen/Tabel.svelte';
 
 	type Pengguna = components['schemas']['Pengguna'];
@@ -27,10 +28,8 @@
 		peran: 'Ubah peran'
 	};
 
-	let cari = $state('');
-	let kataDicari = '';
-	const daftar = new Daftar<Pengguna>((halaman) =>
-		ambil(api.GET('/api/pengguna', { params: { query: { halaman, cari: kataDicari } } }))
+	const daftar = new Daftar<Pengguna>(() =>
+		semuaBaris((query) => ambil(api.GET('/api/pengguna', { params: { query } })))
 	);
 
 	let peran = $state<components['schemas']['Peran'][]>([]);
@@ -47,10 +46,19 @@
 		{ judul: 'Nama', isi: (p) => p.nama },
 		{ judul: 'NIP', isi: (p) => p.nip },
 		{ judul: 'Email', isi: (p) => p.email },
-		{ judul: 'Unit kerja', isi: (p) => p.unitNama },
-		{ judul: 'Status', isi: (p) => STATUS[p.status] },
+		{ judul: 'Unit kerja', saring: 'pilihan', isi: (p) => p.unitNama },
+		{
+			judul: 'Status',
+			saring: 'pilihan',
+			isi: (p) => STATUS[p.status],
+			nada: (p) =>
+				({ MENUNGGU: 'peringatan', AKTIF: 'baik', DITOLAK: 'buruk', NONAKTIF: 'netral' } as const)[
+					p.status
+				]
+		},
 		{
 			judul: 'Peran',
+			butir: (p) => p.peran.map((r) => `${namaPeran(r.kode)} (${r.unitNama})`),
 			isi: (p) => p.peran.map((r) => `${namaPeran(r.kode)} (${r.unitNama})`).join(', ') || '-'
 		}
 	];
@@ -127,30 +135,15 @@
 
 <svelte:head><title>Pengguna - SIMDIA</title></svelte:head>
 
-<h1>Pengguna</h1>
-
-<form
-	class="cari"
-	role="search"
-	onsubmit={(event) => {
-		event.preventDefault();
-		kataDicari = cari.trim();
-		daftar.muat(1);
-	}}
->
-	<Isian label="Cari nama, NIP, email, atau unit" name="cari" opsional bind:value={cari} />
-	<button type="submit">Cari</button>
-</form>
+<KepalaHalaman judul="Pengguna" uraian="Setujui pendaftaran dan atur peran setiap akun." />
 
 <p role="alert">{galatPilihan}</p>
 
 <Tabel
 	judul="Daftar pengguna"
+	labelCari="Cari nama, NIP, email, atau unit"
 	{kolom}
 	data={daftar.data}
-	total={daftar.total}
-	halaman={daftar.halaman}
-	onhalaman={(halaman) => daftar.muat(halaman)}
 	memuat={daftar.memuat}
 	galat={daftar.galat}
 	onulang={() => daftar.muat()}
@@ -253,25 +246,12 @@
 </Dialog>
 
 <style>
-	.cari {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: flex-end;
-		gap: 0.5rem;
-		max-width: 32rem;
-	}
-
-	.cari :global(.isian) {
-		flex: 1 1 14rem;
-		margin: 0;
-	}
-
 	[role='alert'] {
-		color: #a4000f;
+		color: var(--bahaya);
 	}
 
 	fieldset {
 		margin: 0 0 1rem;
-		border: 1px solid #c4c4c4;
+		border: 1px solid var(--garis);
 	}
 </style>

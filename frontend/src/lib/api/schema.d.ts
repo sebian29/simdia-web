@@ -93,7 +93,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Mengubah foto dan preferensi tampilan akun sendiri */
+        patch: operations["ubahSaya"];
         trace?: never;
     };
     "/api/auth/lupa-password": {
@@ -395,7 +396,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Anak langsung dari satu simpul; tanpa parentId berarti simpul akar */
+        /**
+         * Anak langsung dari satu simpul; tanpa parentId berarti simpul akar
+         * @description Dengan `cari`, `parentId` diabaikan: balasannya simpul di semua tingkat yang kode atau namanya
+         *     memuat teks itu (tanpa membedakan huruf besar), paling banyak 100, urut menurut kode.
+         *
+         *     Dengan `untukBarang=true`, `parentId` juga diabaikan: balasannya hanya kode yang boleh dipakai
+         *     barang baru (tingkat 7 di bawah 1.1.7, aktif beserta semua induknya), bisa dipersempit dengan
+         *     `cari`, paling banyak 100.
+         */
         get: operations["daftarKodeBarang"];
         put?: never;
         /** Menambah simpul; level dihitung server (level induk + 1) */
@@ -440,6 +449,47 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/satuan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Master satuan barang, urut menurut nama */
+        get: operations["daftarSatuan"];
+        put?: never;
+        /** Menambah satuan; nama unik tanpa membedakan huruf besar (409 `KODE_GANDA`) */
+        post: operations["buatSatuan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/satuan/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Mengubah nama atau status aktif
+         * @description Satuan yang sudah dipakai barang tidak bisa diganti namanya (409 `STATUS_TIDAK_SESUAI`);
+         *     nonaktifkan saja. Satuan nonaktif tidak bisa dipilih untuk pemakaian baru.
+         */
+        patch: operations["ubahSatuan"];
         trace?: never;
     };
     "/api/barang": {
@@ -860,6 +910,24 @@ export interface components {
             hak: components["schemas"]["Hak"][];
             /** @description true selama password awal belum diganti; endpoint lain terkunci (lihat Wajib ganti password) */
             wajibGantiPassword: boolean;
+            nip: components["schemas"]["Nip"];
+            /** @description Foto profil sebagai data URL gambar (JPEG, PNG, atau WebP); null bila belum ada */
+            foto: string | null;
+            preferensi: components["schemas"]["Preferensi"];
+        };
+        /** @description Tampilan aplikasi, disimpan per pengguna */
+        Preferensi: {
+            /** @enum {string} */
+            tema: "sistem" | "terang" | "gelap";
+            /** @enum {string} */
+            aksen: "hijau" | "biru" | "ungu" | "jingga";
+            /** @description true untuk jarak baris yang rapat */
+            padat: boolean;
+        };
+        /** @description Hanya isian yang dikirim yang diubah */
+        ProfilInput: {
+            foto?: string | null;
+            preferensi?: components["schemas"]["Preferensi"];
         };
         LoginInput: {
             /** Format: email */
@@ -983,6 +1051,18 @@ export interface components {
         HasilImpor: {
             /** @description Banyaknya simpul yang masuk */
             jumlah: number;
+        };
+        SatuanBarang: {
+            id: components["schemas"]["Id"];
+            nama: string;
+            aktif: boolean;
+        };
+        SatuanBarangInput: {
+            nama: string;
+        };
+        SatuanBarangUbah: {
+            nama?: string;
+            aktif?: boolean;
         };
         Satuan: {
             satuan: string;
@@ -1455,6 +1535,32 @@ export interface operations {
             401: components["responses"]["Galat401"];
         };
     };
+    ubahSaya: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfilInput"];
+            };
+        };
+        responses: {
+            /** @description Profil sesudah diubah */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saya"];
+                };
+            };
+            400: components["responses"]["Galat400"];
+            401: components["responses"]["Galat401"];
+        };
+    };
     lupaPassword: {
         parameters: {
             query?: never;
@@ -1887,6 +1993,9 @@ export interface operations {
         parameters: {
             query?: {
                 parentId?: components["schemas"]["Id"];
+                /** @description Sebagian teks, tanpa membedakan huruf besar */
+                cari?: components["parameters"]["Cari"];
+                untukBarang?: boolean;
             };
             header?: never;
             path?: never;
@@ -1998,6 +2107,87 @@ export interface operations {
             401: components["responses"]["Galat401"];
             403: components["responses"]["Galat403"];
             422: components["responses"]["Galat422"];
+        };
+    };
+    daftarSatuan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Seluruh satuan, termasuk yang nonaktif */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SatuanBarang"][];
+                };
+            };
+            401: components["responses"]["Galat401"];
+            403: components["responses"]["Galat403"];
+        };
+    };
+    buatSatuan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SatuanBarangInput"];
+            };
+        };
+        responses: {
+            /** @description Satuan dibuat */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SatuanBarang"];
+                };
+            };
+            400: components["responses"]["Galat400"];
+            401: components["responses"]["Galat401"];
+            403: components["responses"]["Galat403"];
+            409: components["responses"]["Galat409"];
+        };
+    };
+    ubahSatuan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SatuanBarangUbah"];
+            };
+        };
+        responses: {
+            /** @description Satuan diubah */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SatuanBarang"];
+                };
+            };
+            400: components["responses"]["Galat400"];
+            401: components["responses"]["Galat401"];
+            403: components["responses"]["Galat403"];
+            404: components["responses"]["Galat404"];
+            409: components["responses"]["Galat409"];
         };
     };
     daftarBarang: {

@@ -1,4 +1,6 @@
 <script module lang="ts">
+	import type { components } from '#lib/api/schema.d.ts';
+
 	/** Isian satu baris; angka disimpan sebagai teks yang diketik. */
 	export type IsianBaris = {
 		kunci: string;
@@ -18,12 +20,22 @@
 		biayaDibagi: number | null;
 		nilai: number | null;
 	};
+
+	export type PosisiStok = {
+		tanggal: string;
+		mundur: boolean;
+		/** Sisa per barang pada tanggal transaksi dan hari ini. */
+		padaTanggal: Map<string, components['schemas']['Stok']>;
+		kini: Map<string, components['schemas']['Stok']>;
+		/** Total diminta per barang, satuan dasar, seperseratus. */
+		diminta: Map<string, number>;
+	};
 </script>
 
 <script lang="ts">
 	import { dariSen, keDesimal, rupiah, tulisJumlah, uraiSatuan } from '#lib/angka.ts';
-	import type { components } from '#lib/api/schema.d.ts';
 	import Isian from '#lib/komponen/Isian.svelte';
+	import StokBarang from '#lib/komponen/StokBarang.svelte';
 	import { adalahMasuk, berbiaya, hargaPerDasar, type JenisTransaksi } from '#lib/transaksi.ts';
 	import { tulisFaktor } from '#lib/validasi.ts';
 
@@ -40,6 +52,8 @@
 		hitungan: HitunganBaris;
 		galat: (isian: string) => string | undefined;
 		onhapus?: () => void;
+		/** Hanya untuk pengeluaran; null selama belum dimuat. */
+		stok?: PosisiStok | null;
 	};
 
 	let {
@@ -51,7 +65,8 @@
 		manual,
 		hitungan,
 		galat,
-		onhapus
+		onhapus,
+		stok
 	}: Props = $props();
 
 	let barang = $derived(daftarBarang.find((b) => b.id === baris.barangId));
@@ -158,6 +173,17 @@
 		{/if}
 	</div>
 
+	{#if barang && stok}
+		<StokBarang
+			{barang}
+			stok={stok.padaTanggal.get(barang.id)}
+			stokKini={stok.kini.get(barang.id)}
+			tanggalMundur={stok.mundur}
+			tanggal={stok.tanggal}
+			diminta={stok.diminta.get(barang.id) ?? 0}
+		/>
+	{/if}
+
 	{#if barang && hitungan.qtyDasar}
 		<p class="hitungan">
 			{#if baris.satuan !== barang.satuanDasar}
@@ -187,7 +213,7 @@
 	fieldset {
 		min-width: 0;
 		margin: 0 0 1rem;
-		border: 1px solid #c4c4c4;
+		border: 1px solid var(--garis);
 	}
 
 	legend {

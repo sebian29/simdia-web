@@ -130,6 +130,9 @@ test('mock: sesi aktif membalas pengguna beserta haknya', async () => {
 		nama: 'Contoh Pimpinan',
 		email: 'pimpinan@contoh.test',
 		wajibGantiPassword: false,
+		nip: expect.stringMatching(/^\d{18}$/),
+		foto: null,
+		preferensi: { tema: 'sistem', aksen: 'hijau', padat: false },
 		peran: [{ kode: 'PIMPINAN', unitId: 'u-dinas-a', unitNama: 'Dinas Contoh A' }],
 		hak: [
 			'unit:baca',
