@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pilihan, potong, saringBaris, type Kolom } from './tabel.ts';
+import { pilihan, denganInduk, potong, saringBaris, type Kolom } from './tabel.ts';
 
 type B = { nama: string; jenis: string; tgl: string; catatan: string };
 const data: B[] = [
@@ -49,4 +49,18 @@ describe('potong', () => {
 		expect(potong(angka, 9, 10).halaman).toBe(3);
 		expect(potong([], 3, 10)).toEqual({ baris: [], halaman: 1, jumlahHalaman: 1 });
 	});
+});
+
+it('denganInduk menyertakan semua induk dari baris yang cocok, tanpa mengulang', () => {
+	const semua = ['urusan', 'bidang A', 'opd 1', 'opd 2', 'bidang B', 'opd 3'];
+	const tingkat = [0, 1, 2, 2, 1, 2];
+
+	expect(denganInduk(semua, ['opd 1', 'opd 2'], tingkat)).toEqual([
+		'urusan',
+		'bidang A',
+		'opd 1',
+		'opd 2'
+	]);
+	expect(denganInduk(semua, ['opd 3'], tingkat)).toEqual(['urusan', 'bidang B', 'opd 3']);
+	expect(denganInduk(semua, [], tingkat)).toEqual([]);
 });

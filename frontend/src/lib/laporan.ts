@@ -20,6 +20,7 @@ export const JUDUL_LAPORAN: Record<JenisLaporan, string> = {
 export type TingkatRekap = components['schemas']['TingkatRekap'];
 
 export const NAMA_TINGKAT: Record<TingkatRekap, string> = {
+	semua: 'Semua tingkat (berjenjang)',
 	urusan: 'Urusan',
 	bidang: 'Bidang',
 	opd: 'Satuan kerja (OPD)',

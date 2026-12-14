@@ -1509,8 +1509,11 @@ export interface components {
                 nama: string;
             }[];
         };
-        /** @enum {string} */
-        TingkatRekap: "urusan" | "bidang" | "opd" | "sub";
+        /**
+         * @description semua menampilkan keempat tingkat sekaligus, dikelompokkan menurut induknya
+         * @enum {string}
+         */
+        TingkatRekap: "semua" | "urusan" | "bidang" | "opd" | "sub";
         /** @enum {string} */
         JenisPekerjaan: "EKSPOR_BARANG" | "IMPOR_BARANG" | "EKSPOR_UNIT" | "IMPOR_UNIT";
         PekerjaanInput: {
@@ -1577,6 +1580,8 @@ export interface components {
             baris: string[][];
             /** @description Baris total sepanjang kolom; kosong bila tidak ada total */
             total: string[];
+            /** @description Kedalaman tiap baris (0 = teratas) pada laporan berjenjang; tidak ada pada laporan datar */
+            tingkatBaris?: number[];
         };
         /** @description Bentuk satu format lampiran Permendagri 47/2021 */
         TabelLaporan: components["schemas"]["BagianLaporan"] & {
@@ -3053,7 +3058,7 @@ export interface operations {
             query: {
                 unitId: components["schemas"]["Id"];
                 barangId?: components["schemas"]["Id"];
-                /** @description Hanya untuk `rekapitulasi`; baris per urusan, bidang, OPD, atau sub satuan kerja. */
+                /** @description Hanya untuk `rekapitulasi`; baris per urusan, bidang, OPD, sub satuan kerja, atau semua tingkat. */
                 tingkat?: components["schemas"]["TingkatRekap"];
                 dari: string;
                 sampai: string;

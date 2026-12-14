@@ -419,8 +419,10 @@ function mutasi(p: Permintaan) {
 	return { ...hasil, total };
 }
 
+type Satu = Exclude<TingkatRekap, 'semua'>;
+
 /** Kelompok sebuah unit pada tingkat rekap: kode untuk urutan dan nama untuk ditampilkan. */
-function kelompok(u: Unit, tingkat: TingkatRekap): [kode: string, nama: string] {
+function kelompok(u: Unit, tingkat: Satu): [kode: string, nama: string] {
 	if (tingkat === 'sub' || u.parentId === null) return [u.kodeLokasi, u.nama];
 	// OPD adalah leluhur tepat di bawah unit puncak.
 	let opd = u;
@@ -439,6 +441,7 @@ function kelompok(u: Unit, tingkat: TingkatRekap): [kode: string, nama: string] 
 
 /** Judul kolom unit per tingkat; format aslinya dirinci per Pengguna Barang (satuan kerja). */
 const KOLOM_TINGKAT: Record<TingkatRekap, string> = {
+	semua: 'Urusan / Bidang / Pengguna Barang / Sub Satuan Kerja',
 	urusan: 'Nama Urusan',
 	bidang: 'Nama Bidang',
 	opd: 'Nama Pengguna Barang',
@@ -447,6 +450,39 @@ const KOLOM_TINGKAT: Record<TingkatRekap, string> = {
 
 /** Jenis barang persediaan pada kodefikasi. */
 const JENIS_PERSEDIAAN = '1.1.7';
+
+type Kelompok = {
+	kode: string;
+	nama: string;
+	qty: number;
+	nilai: number;
+	anak: Map<string, Kelompok>;
+};
+
+/** Jalur unit dari teratas ke terbawah; unit puncak berdiri sendiri. */
+function jalur(u: Unit): [kode: string, nama: string][] {
+	if (u.parentId === null) return [[u.kodeLokasi, u.nama]];
+	return (['urusan', 'bidang', 'opd', 'sub'] as const).map((t) => kelompok(u, t));
+}
+
+/** Pohon menjadi baris berurutan: induk dulu, lalu anaknya, dengan nomor 1, 1.1, 1.1.1, dst. */
+function ratakan(
+	anak: Map<string, Kelompok>,
+	awalan = '',
+	tingkat = 0
+): (Kelompok & { nomor: string; tingkat: number })[] {
+	return [...anak.values()]
+		.sort((a, b) => a.kode.localeCompare(b.kode, 'id', { numeric: true }))
+		.flatMap((k, i) => {
+			const nomor = `${awalan}${i + 1}`;
+			// OPD tanpa sub satuan kerja tidak diulang sebagai anaknya sendiri.
+			const sendiri = k.anak.size === 1 && k.anak.has(k.kode);
+			return [
+				{ ...k, nomor, tingkat },
+				...(sendiri ? [] : ratakan(k.anak, `${nomor}.`, tingkat + 1))
+			];
+		});
+}
 
 /**
  * IV.I.17: persediaan akhir periode per kelompok unit, menurut jenis. Dihitung sekali lewat seluruh
@@ -464,25 +500,26 @@ function rekapitulasi(p: Permintaan) {
 			saldo.nilai += tanda * g.nilai;
 		}
 	}
-	const per = new Map<string, { kode: string; nama: string; qty: number; nilai: number }>();
+	const pohon = new Map<string, Kelompok>();
 	for (const u of db.data.unit) {
 		if (!p.unit.has(u.id)) continue;
 		const saldo = perUnit.get(u.id);
 		// Unit puncak bukan Pengguna Barang; hanya ditulis bila menyimpan persediaan sendiri.
 		if (u.parentId === null && !saldo?.qty && !saldo?.nilai) continue;
-		const [kode, nama] = kelompok(u, p.tingkat);
-		const ada = per.get(kode) ?? { kode, nama, qty: 0, nilai: 0 };
-		per.set(kode, ada);
-		ada.qty += saldo?.qty ?? 0;
-		ada.nilai += saldo?.nilai ?? 0;
+		let cabang = pohon;
+		for (const [kode, nama] of p.tingkat === 'semua' ? jalur(u) : [kelompok(u, p.tingkat)]) {
+			const k = cabang.get(kode) ?? { kode, nama, qty: 0, nilai: 0, anak: new Map() };
+			cabang.set(kode, k);
+			k.qty += saldo?.qty ?? 0;
+			k.nilai += saldo?.nilai ?? 0;
+			cabang = k.anak;
+		}
 	}
-	const daftar = [...per.values()].sort((a, b) =>
-		a.kode.localeCompare(b.kode, 'id', { numeric: true })
-	);
+	const daftar = ratakan(pohon);
 	type Baris = (typeof daftar)[number];
 	const hasil = tabel<Baris>(
 		[
-			[teks('No.'), (_, n) => String(n + 1)],
+			[teks('No.'), (x) => x.nomor],
 			[teks(KOLOM_TINGKAT[p.tingkat]), (x) => x.nama],
 			[teks('Kode Barang'), () => JENIS_PERSEDIAAN],
 			[teks('Nama Barang'), () => namaKode(JENIS_PERSEDIAAN)],
@@ -491,13 +528,19 @@ function rekapitulasi(p: Permintaan) {
 		],
 		daftar
 	);
-	const total = daftar.length
+	// Baris teratas sudah memuat seluruh turunannya.
+	const teratas = daftar.filter((x) => x.tingkat === 0);
+	const total = teratas.length
 		? barisTotal(hasil.kolom, 1, {
-				4: jumlah(daftar, (x) => x.qty),
-				5: jumlah(daftar, (x) => x.nilai)
+				4: jumlah(teratas, (x) => x.qty),
+				5: jumlah(teratas, (x) => x.nilai)
 			})
 		: [];
-	return { ...hasil, total };
+	return {
+		...hasil,
+		total,
+		...(p.tingkat === 'semua' && { tingkatBaris: daftar.map((x) => x.tingkat) })
+	};
 }
 
 const kepalaUnit = (u: Unit) => u.pejabat.find((x) => !/pengurus/i.test(x.jabatan));

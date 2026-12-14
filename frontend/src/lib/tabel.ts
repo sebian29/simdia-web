@@ -64,3 +64,16 @@ export function potong<T>(baris: T[], halaman: number, ukuran: number) {
 		jumlahHalaman
 	};
 }
+
+/** Hasil cari pada tabel berjenjang tetap menyertakan induknya, supaya barisnya bisa dikenali. */
+export function denganInduk<T>(semua: T[], cocok: T[], tingkat: number[]): T[] {
+	const dicari = new Set(cocok);
+	const ikut = new Set<number>();
+	const jalur: number[] = [];
+	semua.forEach((baris, i) => {
+		jalur.length = tingkat[i];
+		jalur[tingkat[i]] = i;
+		if (dicari.has(baris)) for (const n of jalur) ikut.add(n);
+	});
+	return semua.filter((_, i) => ikut.has(i));
+}

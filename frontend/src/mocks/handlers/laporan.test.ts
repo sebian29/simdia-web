@@ -312,7 +312,7 @@ describe('posisi persediaan', () => {
 });
 
 describe('rekapitulasi per level unit kerja', () => {
-	const rekap = (tingkat: 'urusan' | 'bidang' | 'opd' | 'sub', unitId = 'u-pemda') => {
+	const rekap = (tingkat: 'urusan' | 'bidang' | 'opd' | 'sub' | 'semua', unitId = 'u-pemda') => {
 		sebagai('p-auditor');
 		return laporan('rekapitulasi', { unitId, tingkat, dari: '2026-07-01', sampai: '2026-12-31' });
 	};
@@ -325,7 +325,7 @@ describe('rekapitulasi per level unit kerja', () => {
 			await laporan('mutasi', { unitId: 'u-pemda', dari: '2026-07-01', sampai: '2026-12-31' })
 		);
 
-		for (const tingkat of ['urusan', 'bidang', 'opd', 'sub'] as const) {
+		for (const tingkat of ['urusan', 'bidang', 'opd', 'sub', 'semua'] as const) {
 			const total = totalnya(await rekap(tingkat));
 			expect(total['Nilai Total (Rp)'], tingkat).toBe(acuan['Saldo Akhir (Rp)']);
 		}
@@ -361,6 +361,53 @@ describe('rekapitulasi per level unit kerja', () => {
 			'Dinas Contoh B'
 		]);
 		expect(uraian(await rekap('sub'), 'Nama Sub Satuan Kerja')).toContain('UPT Contoh A');
+	});
+
+	test('semua tingkat: tiap unit ditulis di bawah induknya dengan nomor berjenjang', async () => {
+		await skenario();
+
+		const t = await rekap('semua');
+
+		expect(t.kolom[1].judul).toBe('Urusan / Bidang / Pengguna Barang / Sub Satuan Kerja');
+		expect(sebut(t).map((b, i) => [b['No.'], b[t.kolom[1].judul], t.tingkatBaris![i]])).toEqual([
+			['1', 'URUSAN WAJIB PELAYANAN DASAR', 0],
+			['1.1', 'Pendidikan', 1],
+			['1.1.1', 'Dinas Contoh A', 2],
+			['1.1.1.1', 'Dinas Contoh A', 3],
+			['1.1.1.2', 'UPT Contoh A', 3],
+			['1.2', 'Kesehatan', 1],
+			['1.2.1', 'Dinas Contoh B', 2],
+			['1.2.1.1', 'Dinas Contoh B', 3],
+			['1.2.1.2', 'UPT Contoh B', 3]
+		]);
+	});
+
+	test('semua tingkat: nilai induk sama dengan jumlah anak langsungnya', async () => {
+		await skenario();
+
+		const t = await rekap('semua');
+		const baris = sebut(t);
+
+		baris.forEach((induk) => {
+			const anak = baris.filter(
+				(b) => b['No.'].startsWith(`${induk['No.']}.`) && b['No.'].split('.').length === induk['No.'].split('.').length + 1
+			);
+			if (!anak.length) return;
+			expect(
+				anak.reduce((a, b) => a + sen(b['Nilai Total (Rp)']), 0),
+				induk['No.']
+			).toBe(sen(induk['Nilai Total (Rp)']));
+		});
+		expect(sen(totalnya(t)['Nilai Total (Rp)'])).toBe(sen(baris[0]['Nilai Total (Rp)']));
+	});
+
+	test('semua tingkat: OPD tanpa sub satuan kerja tidak diulang', async () => {
+		await skenario();
+		db.data.unit = db.data.unit.filter((u) => u.id !== 'u-kuasa-b');
+
+		const t = await rekap('semua');
+
+		expect(sebut(t).filter((b) => b[t.kolom[1].judul] === 'Dinas Contoh B')).toHaveLength(1);
 	});
 
 	test('tingkat tidak dikenal ditolak', async () => {

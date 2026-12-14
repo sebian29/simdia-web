@@ -31,3 +31,24 @@ test('ekspor barang berjalan di latar belakang dan hasilnya bisa diimpor lagi', 
 	await expect(proses).toContainText('0 baru');
 	await expect(proses).toContainText('0 gagal');
 });
+
+test('ekspor berulang hanya memajang proses terbaru, yang lama masuk riwayat', async ({ page }) => {
+	await masuk(page);
+	await menu(page, 'Ekspor & impor');
+	const tombol = page.getByRole('button', { name: 'Ekspor barang persediaan' });
+	const kartuProses = page.getByRole('listitem').filter({ has: page.getByRole('progressbar') });
+
+	for (let n = 0; n < 3; n++) {
+		await tombol.click();
+		await expect(kartuProses.filter({ hasText: 'Selesai' })).toHaveCount(1);
+	}
+
+	await expect(kartuProses).toHaveCount(1);
+	await page.getByText('Riwayat sebelumnya (2)').click();
+	const unduhan = page.waitForEvent('download');
+	await page
+		.getByRole('button', { name: /^Unduh Ekspor/ })
+		.first()
+		.click();
+	await unduhan;
+});

@@ -17,6 +17,9 @@
 	let kepala = $derived(gabungGrup(kolom.map((k) => k.grup ?? '')));
 	let bertingkat = $derived(kolom.some((k) => k.grup));
 	const angka = (i: number) => kolom[i].jenis !== 'teks';
+	const tingkat = (n: number) => bagian.tingkatBaris?.[n];
+	/** Baris yang punya turunan, yaitu baris berikutnya lebih dalam. */
+	const induk = (n: number) => (tingkat(n + 1) ?? 0) > (tingkat(n) ?? Infinity);
 </script>
 
 <!-- Bisa difokus supaya tabel lebar dapat digeser dengan papan ketik. -->
@@ -46,9 +49,18 @@
 		</thead>
 		<tbody>
 			{#each bagian.baris as sel, n (n)}
-				<tr class:luar={terlihat && !terlihat.has(n)}>
+				<tr
+					class:luar={terlihat && !terlihat.has(n)}
+					class:induk={induk(n)}
+					data-tingkat={tingkat(n)}
+				>
 					{#each sel as s, i (i)}
-						<td class:angka={angka(i)}>{tulisSel(kolom[i].jenis, s)}</td>
+						<td
+							class:angka={angka(i)}
+							style:padding-left={i === 1 && tingkat(n) ? `${0.5 + tingkat(n)! * 1.25}rem` : null}
+						>
+							{tulisSel(kolom[i].jenis, s)}
+						</td>
 					{/each}
 				</tr>
 			{/each}
@@ -69,6 +81,11 @@
 	@media screen {
 		tr.luar {
 			display: none;
+		}
+
+		/* Nama berjenjang butuh lebar tetap, kalau tidak tiap kata turun baris di ponsel. */
+		tr[data-tingkat] td:nth-child(2) {
+			min-width: 15rem;
 		}
 	}
 
@@ -112,8 +129,13 @@
 		white-space: nowrap;
 	}
 
-	tfoot td {
+	tfoot td,
+	tr.induk td {
 		font-weight: 700;
+	}
+
+	tr[data-tingkat='0'] td {
+		background: var(--permukaan-redup);
 	}
 
 	@media print {

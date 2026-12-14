@@ -20,6 +20,8 @@ export type Lembar = {
 	/** Paragraf sebelum tabel. */
 	narasi?: string[];
 	total?: (string | number)[];
+	/** Kedalaman tiap baris pada laporan berjenjang: kolom kedua menjorok, induk ditebalkan. */
+	tingkatBaris?: number[];
 	/** Per kolom: true untuk uang, yang selalu ditulis dua desimal. */
 	uang?: boolean[];
 	ttd?: Tanda[];
@@ -107,7 +109,16 @@ export async function keExcel(l: Lembar): Promise<void> {
 				? [l.kolom.map((k, i) => tebal(l.grup?.[i] ? `${l.grup[i]}: ${k}` : k))]
 				: []),
 			...(l.nomor ? [l.kolom.map((_, i) => ({ value: `(${i + 1})` }))] : []),
-			...l.baris.map((b) => b.map(sel)),
+			...l.baris.map((b, n) => {
+				const tingkat = l.tingkatBaris?.[n];
+				if (tingkat === undefined) return b.map(sel);
+				const induk = (l.tingkatBaris![n + 1] ?? 0) > tingkat;
+				return b.map((isi, i) => ({
+					...sel(isi, i),
+					...(i === 1 && { indent: tingkat }),
+					...(induk && { fontWeight: 'bold' as const })
+				}));
+			}),
 			...(l.total?.length
 				? [l.total.map((t, i) => ({ ...sel(t, i), fontWeight: 'bold' as const }))]
 				: []),
@@ -188,6 +199,12 @@ export async function kePdf(l: Lembar): Promise<void> {
 			didParseCell: (d) => {
 				const angka = typeof l.baris[0]?.[d.column.index] === 'number';
 				if (angka && d.section !== 'head') d.cell.styles.halign = 'right';
+				const tingkat = d.section === 'body' ? l.tingkatBaris?.[d.row.index] : undefined;
+				if (tingkat === undefined) return;
+				if ((l.tingkatBaris![d.row.index + 1] ?? 0) > tingkat) d.cell.styles.fontStyle = 'bold';
+				if (d.column.index === 1) {
+					d.cell.styles.cellPadding = { top: 1.2, right: 1.2, bottom: 1.2, left: 1.2 + tingkat * 4 };
+				}
 			}
 		});
 	}

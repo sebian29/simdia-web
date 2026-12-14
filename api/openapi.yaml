@@ -1349,7 +1349,7 @@ paths:
         - name: tingkat
           in: query
           required: false
-          description: Hanya untuk `rekapitulasi`; baris per urusan, bidang, OPD, atau sub satuan kerja.
+          description: Hanya untuk `rekapitulasi`; baris per urusan, bidang, OPD, sub satuan kerja, atau semua tingkat.
           schema: { $ref: '#/components/schemas/TingkatRekap' }
         - name: dari
           in: query
@@ -2440,7 +2440,8 @@ components:
               nama: { type: string }
     TingkatRekap:
       type: string
-      enum: [urusan, bidang, opd, sub]
+      description: semua menampilkan keempat tingkat sekaligus, dikelompokkan menurut induknya
+      enum: [semua, urusan, bidang, opd, sub]
     JenisPekerjaan:
       type: string
       enum: [EKSPOR_BARANG, IMPOR_BARANG, EKSPOR_UNIT, IMPOR_UNIT]
@@ -2538,6 +2539,10 @@ components:
           type: array
           description: Baris total sepanjang kolom; kosong bila tidak ada total
           items: { type: string }
+        tingkatBaris:
+          type: array
+          description: Kedalaman tiap baris (0 = teratas) pada laporan berjenjang; tidak ada pada laporan datar
+          items: { type: integer }
     TabelLaporan:
       description: Bentuk satu format lampiran Permendagri 47/2021
       allOf:

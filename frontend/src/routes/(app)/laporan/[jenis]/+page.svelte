@@ -24,7 +24,7 @@
 		type TingkatRekap
 	} from '#lib/laporan.ts';
 	import { NAMA_SEMESTER, rentangSemester, semesterDari } from '#lib/periode.ts';
-	import { potong } from '#lib/tabel.ts';
+	import { denganInduk, potong } from '#lib/tabel.ts';
 	import { hariIni } from '#lib/transaksi.ts';
 
 	type Skema = components['schemas'];
@@ -143,12 +143,14 @@
 		untrack(() => muat(diminta));
 	});
 
-	let baris = $derived(
-		(hasil?.tabel.baris ?? []).map((sel, n) => ({ sel, n })).filter(({ sel }) => {
-			const kata = cari.trim().toLowerCase();
-			return !kata || sel.some((s) => s.toLowerCase().includes(kata));
-		})
-	);
+	let baris = $derived.by(() => {
+		const semua = (hasil?.tabel.baris ?? []).map((sel, n) => ({ sel, n }));
+		const kata = cari.trim().toLowerCase();
+		if (!kata) return semua;
+		const cocok = semua.filter(({ sel }) => sel.some((s) => s.toLowerCase().includes(kata)));
+		const tingkat = hasil?.tabel.tingkatBaris;
+		return tingkat ? denganInduk(semua, cocok, tingkat) : cocok;
+	});
 	let tampil = $derived(potong(baris, halaman, ukuran));
 	let terlihat = $derived(new Set(tampil.baris.map((b) => b.n)));
 
@@ -179,6 +181,7 @@
 		const [judul, ...subjudul] = tabel.judul;
 		return {
 			...bagian(tabel),
+			tingkatBaris: tabel.tingkatBaris,
 			judul,
 			subjudul,
 			berkas: `${hasil!.jenis} ${query.dari} ${query.sampai}`,

@@ -14,6 +14,7 @@
 		type JenisPekerjaan
 	} from '#lib/lembarData.ts';
 	import { pekerjaan } from '#lib/pekerjaan.svelte.ts';
+	import { pisahRiwayat } from '#lib/riwayat.ts';
 
 	type Skema = components['schemas'];
 	type Proses = Skema['Pekerjaan'];
@@ -52,6 +53,7 @@
 	let sibuk = $state(false);
 
 	const tampil = $derived(DATA.filter((d) => sesi.punya(d.baca)));
+	const proses = $derived(pisahRiwayat(pekerjaan.daftar ?? []));
 
 	// Proses yang selesai saat halaman ini terbuka sudah dianggap dilihat.
 	$effect(() => {
@@ -172,7 +174,7 @@
 	<p class="kosong">Belum ada proses. Mulai ekspor atau impor dari kartu di atas.</p>
 {:else}
 	<ul class="proses">
-		{#each pekerjaan.daftar as p (p.id)}
+		{#each proses.utama as p (p.id)}
 			<li class="kartu">
 				<div class="atas">
 					<div>
@@ -220,6 +222,44 @@
 			</li>
 		{/each}
 	</ul>
+	{#if proses.riwayat.length}
+		<details class="riwayat">
+			<summary>Riwayat sebelumnya ({proses.riwayat.length})</summary>
+			<ul>
+				{#each proses.riwayat as p (p.id)}
+					<li>
+						<div>
+							<strong>{NAMA_PEKERJAAN[p.jenis]}</strong>
+							<span class="redup">
+								{[p.namaBerkas, waktu(p.dibuat)].filter(Boolean).join(', ')}
+							</span>
+							<span class="redup">
+								{impornya(p.jenis)
+									? `${p.baru} baru, ${p.diubah} diubah, ${p.gagal} gagal`
+									: `${p.diproses} baris`}
+							</span>
+						</div>
+						<span class="lencana {STATUS[p.status].nada}">{STATUS[p.status].teks}</span>
+						{#if p.status === 'SELESAI' && !impornya(p.jenis)}
+							<button type="button" onclick={() => unduh(p)}>
+								Unduh<span class="tersembunyi">
+									{NAMA_PEKERJAAN[p.jenis]} {waktu(p.dibuat)}</span
+								>
+							</button>
+						{/if}
+						{#if p.galat.length}
+							<details class="galat">
+								<summary>Baris yang gagal ({p.gagal})</summary>
+								<ul>
+									{#each p.galat as g (g.baris)}<li>Baris {g.baris}: {g.pesan}</li>{/each}
+								</ul>
+							</details>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</details>
+	{/if}
 {/if}
 
 <style>
@@ -341,5 +381,54 @@
 	details ul {
 		max-height: 14rem;
 		overflow-y: auto;
+	}
+
+	.riwayat {
+		margin-top: 0.75rem;
+	}
+
+	.riwayat > ul {
+		max-height: 24rem;
+		overflow-y: auto;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		border: 1px solid var(--garis);
+		border-radius: var(--radius-kartu);
+		background: var(--permukaan);
+	}
+
+	.riwayat > ul > li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 0.75rem;
+		padding: 0.5rem 0.75rem;
+	}
+
+	.riwayat > ul > li + li {
+		border-top: 1px solid var(--garis);
+	}
+
+	.riwayat > ul > li > div {
+		display: flex;
+		flex: 1 1 14rem;
+		flex-direction: column;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.galat {
+		flex-basis: 100%;
+		margin: 0;
+	}
+
+	.tersembunyi {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 </style>

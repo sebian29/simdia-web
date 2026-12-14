@@ -205,6 +205,20 @@ test('laporan persediaan menampilkan total yang seimbang, kepala, dan tanda tang
 		expect(sen(jumlah.at(-1)!)).toBe(akhir);
 	}
 
+	await page.getByLabel('Tingkat rekap').selectOption({ label: 'Semua tingkat (berjenjang)' });
+	await expect(rekap.locator('tbody tr[data-tingkat="0"]').first()).toBeVisible();
+	await expect(rekap.locator('tbody tr[data-tingkat="3"]').first()).toBeVisible();
+	// Hasil cari tetap menampilkan induknya.
+	await page.getByLabel('Cari di laporan').fill('UPT Contoh A');
+	await expect(rekap.locator('tbody tr:visible td:first-child')).toHaveText([
+		'1',
+		'1.1',
+		'1.1.1',
+		'1.1.1.2'
+	]);
+	const semua = await rekap.locator('tfoot tr > *').allTextContents();
+	expect(sen(semua.at(-1)!)).toBe(akhir);
+
 	await bukaLaporan(page, 'Laporan Persediaan');
 	const tabel = page.getByRole('table', { name: 'Laporan Persediaan', exact: true });
 	await expect(tabel).toBeVisible();

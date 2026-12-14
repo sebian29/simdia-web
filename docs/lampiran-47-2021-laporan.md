@@ -187,3 +187,9 @@ Penyesuaian aplikasi:
 - Baris `Jumlah` ditambahkan.
 - `Jumlah` menjumlahkan seluruh barang dalam satuan dasarnya masing-masing.
 - Rekap yang tidak mencakup seluruh pemda diberi baris judul nama unit.
+
+### Semua tingkat (berjenjang)
+
+Pilihan ini tidak ada di lampiran. Kolomnya sama dengan IV.I.17, dengan satu kolom unit berisi urusan, bidang, Pengguna Barang, dan sub satuan kerja.
+Tiap baris berada di bawah induknya dan bernomor 1, 1.1, 1.1.1, 1.1.1.1. Nilai induk sudah memuat seluruh turunannya, sehingga baris Jumlah hanya menjumlahkan baris urusan (dan unit puncak bila menyimpan persediaan sendiri).
+OPD yang punya sub satuan kerja ditulis lagi sebagai anak pertamanya, berisi persediaan OPD itu sendiri.
