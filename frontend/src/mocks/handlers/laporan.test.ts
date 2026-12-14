@@ -311,6 +311,57 @@ describe('posisi persediaan', () => {
 	});
 });
 
+describe('rekapitulasi per level unit kerja', () => {
+	const rekap = (tingkat: 'urusan' | 'bidang' | 'opd' | 'sub', unitId = 'u-pemda') => {
+		sebagai('p-auditor');
+		return laporan('rekapitulasi', { unitId, tingkat, dari: '2026-07-01', sampai: '2026-12-31' });
+	};
+	const uraian = (t: Tabel, kolom: string) => sebut(t).map((b) => b[kolom]);
+
+	test('total tiap tingkat sama dengan laporan mutasi unit yang sama', async () => {
+		await skenario();
+		sebagai('p-auditor');
+		const acuan = totalnya(
+			await laporan('mutasi', { unitId: 'u-pemda', dari: '2026-07-01', sampai: '2026-12-31' })
+		);
+
+		for (const tingkat of ['urusan', 'bidang', 'opd', 'sub'] as const) {
+			const total = totalnya(await rekap(tingkat));
+			for (const k of [
+				'Saldo Awal (Rp)',
+				'Nilai Mutasi Tambah (Rp)',
+				'Nilai Mutasi Kurang (Rp)',
+				'Saldo Akhir (Rp)'
+			]) {
+				expect(total[k], `${tingkat} ${k}`).toBe(acuan[k]);
+			}
+		}
+	});
+
+	test('baris mengikuti tingkat: urusan, bidang, OPD, lalu sub satuan kerja', async () => {
+		await skenario();
+
+		expect(uraian(await rekap('urusan'), 'Urusan')).toEqual([
+			'Pemerintah Daerah Contoh',
+			'URUSAN WAJIB PELAYANAN DASAR'
+		].sort((a) => (a.startsWith('URUSAN') ? 1 : -1)));
+		expect(uraian(await rekap('bidang'), 'Bidang')).toContain('Kesehatan');
+		expect(uraian(await rekap('opd'), 'Satuan kerja (OPD)')).toEqual([
+			'Pemerintah Daerah Contoh',
+			'Dinas Contoh A',
+			'Dinas Contoh B'
+		]);
+		expect(uraian(await rekap('sub'), 'Sub satuan kerja')).toContain('UPT Contoh A');
+	});
+
+	test('tingkat tidak dikenal ditolak', async () => {
+		await expect(rekap('kecamatan' as 'opd')).rejects.toMatchObject({
+			status: 400,
+			errors: { tingkat: expect.any(String) }
+		});
+	});
+});
+
 describe('kartu barang', () => {
 	const kartu = (ubahan = {}) => laporan('kartu-barang', { barangId: 'b-pulpen', ...ubahan });
 	const S = 'Sisa/Saldo Barang Tersedia';

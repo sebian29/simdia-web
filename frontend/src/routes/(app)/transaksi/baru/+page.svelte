@@ -373,8 +373,20 @@
 
 	{#if siap}
 		<div class="formulir">
-			<Formulir {periksa} onkirim={simpan}>
+			<Formulir {periksa} onkirim={simpan} lengket>
+				{#snippet kaki()}
+					<span>{baris.length} baris barang</span>
+					{#if masuk}
+						<span data-testid="total" class="total">
+							{hitungan.total === null ? 'Total belum lengkap' : `Total ${rupiah(dariSen(hitungan.total))}`}
+						</span>
+					{:else}
+						<span>Nilai dihitung dari harga beli (FIFO) saat disimpan.</span>
+					{/if}
+				{/snippet}
 				{#snippet children(errors)}
+					<section class="kartu" aria-labelledby="bagian-dokumen">
+					<h2 id="bagian-dokumen">Dokumen</h2>
 					<div class="kolom">
 						<Isian label="Jenis transaksi" name="jenis" bind:value={jenis}>
 							{#each Object.entries(LABEL_JENIS) as [kode, label] (kode)}
@@ -460,6 +472,10 @@
 						{/if}
 						<Isian label="Keterangan" name="keterangan" opsional bind:value={kepala.keterangan} />
 					</div>
+					</section>
+
+					<section aria-labelledby="bagian-barang">
+					<h2 id="bagian-barang">Barang</h2>
 
 					{#each baris as b, i (b.kunci)}
 						<BarisBarang
@@ -478,6 +494,7 @@
 					<p>
 						<button type="button" onclick={() => baris.push(barisBaru())}>Tambah baris</button>
 					</p>
+					</section>
 
 					{#if denganBiaya}
 						<BiayaPerolehan
@@ -490,12 +507,6 @@
 							{errors}
 						/>
 					{/if}
-
-					{#if masuk && hitungan.total !== null}
-						<p data-testid="total" class="total">Total {rupiah(dariSen(hitungan.total))}</p>
-					{:else if !masuk}
-						<p>Nilai dihitung dari harga beli (FIFO) saat disimpan.</p>
-					{/if}
 				{/snippet}
 			</Formulir>
 		</div>
@@ -504,7 +515,28 @@
 
 <style>
 	.formulir {
-		max-width: 56rem;
+		max-width: 72rem;
+	}
+
+	.formulir :global(form) {
+		max-width: none;
+		padding: 0;
+		background: none;
+		border: 0;
+		box-shadow: none;
+	}
+
+	section {
+		margin-bottom: 1.25rem;
+	}
+
+	h2 {
+		margin: 0 0 0.75rem;
+		font-size: 1rem;
+	}
+
+	.formulir :global(fieldset) {
+		margin: 0 0 1rem;
 	}
 
 	.kolom {
@@ -516,11 +548,13 @@
 
 	.kolom > :global(*) {
 		flex: 1 1 16rem;
+		max-width: 24rem;
 		min-width: 0;
 	}
 
 	.total {
 		font-size: 1.25rem;
 		font-weight: 700;
+		font-variant-numeric: tabular-nums;
 	}
 </style>

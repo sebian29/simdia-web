@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { identitas } from '#lib/identitas.svelte.ts';
+	import { ke } from '#lib/alamat.ts';
 	import { onMount } from 'svelte';
 	import { ambil, api, GalatApi } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.d.ts';
@@ -147,6 +148,7 @@
 
 <KepalaHalaman judul="Barang persediaan">
 	{#snippet aksi()}
+		<a class="tombol" href={ke('/data')}>Ekspor &amp; impor</a>
 		{#if bolehTambah}
 			<button type="button" class="utama" onclick={bukaTambah}>Tambah barang</button>
 		{/if}

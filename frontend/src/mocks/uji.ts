@@ -131,6 +131,7 @@ export const laporan = (
 	query: Partial<{
 		unitId: string;
 		barangId: string;
+		tingkat: Skema['TingkatRekap'];
 		dari: string;
 		sampai: string;
 		format: 'json' | 'pdf' | 'xlsx';

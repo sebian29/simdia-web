@@ -13,7 +13,17 @@ export const JUDUL_LAPORAN: Record<JenisLaporan, string> = {
 	'daftar-rusak': 'Daftar BMD Persediaan Rusak Berat atau Usang',
 	persediaan: 'Laporan Persediaan',
 	mutasi: 'Laporan Persediaan Mutasi Tambah dan Kurang',
+	rekapitulasi: 'Rekapitulasi Persediaan per Unit Kerja',
 	'berita-acara-opname': 'Berita Acara Stock Opname'
+};
+
+export type TingkatRekap = components['schemas']['TingkatRekap'];
+
+export const NAMA_TINGKAT: Record<TingkatRekap, string> = {
+	urusan: 'Urusan',
+	bidang: 'Bidang',
+	opd: 'Satuan kerja (OPD)',
+	sub: 'Sub satuan kerja'
 };
 
 type JenisKolom = components['schemas']['KolomLaporan']['jenis'];
@@ -68,6 +78,11 @@ export const INFO_LAPORAN: Record<JenisLaporan, InfoLaporan> = {
 		grup: 'Posisi persediaan',
 		singkat: 'Daftar BMD rusak',
 		uraian: 'Daftar BMD persediaan rusak berat atau usang dengan subtotal kode barang (II.O).'
+	},
+	rekapitulasi: {
+		grup: 'Posisi persediaan',
+		singkat: 'Rekapitulasi',
+		uraian: 'Saldo dan mutasi per urusan, bidang, satuan kerja, atau sub satuan kerja.'
 	},
 	'berita-acara-opname': {
 		grup: 'Stock opname',

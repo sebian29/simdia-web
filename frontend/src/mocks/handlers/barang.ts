@@ -31,7 +31,7 @@ function cabangAktif(s: Simpul | undefined): boolean {
 	return !!s?.aktif && (s.parentId === null || cabangAktif(cariSimpul(s.parentId)));
 }
 
-const bolehDipakaiBarang = (s: Simpul) =>
+export const bolehDipakaiBarang = (s: Simpul) =>
 	s.level === LEVEL_BARANG && s.kode.startsWith('1.1.7.') && cabangAktif(s);
 
 /** Pesan galat bila `kode` bukan kode induk ditambah satu segmen angka. */
@@ -51,13 +51,13 @@ function kodeGanda(kode: string, kecuali?: string) {
 	});
 }
 
-const bertransaksi = (barangId: string) =>
+export const bertransaksi = (barangId: string) =>
 	db
 		.ingat('bertransaksi', () => new Set(db.data.transaksi.flatMap((t) => t.item.map((i) => i.barangId))))
 		.has(barangId);
 
 /** Barang dipakai semua SKPD, jadi sesudah bertransaksi hanya unit puncak yang boleh mengubahnya. */
-const bolehUbah = (akun: AkunMock, barangId: string) =>
+export const bolehUbah = (akun: AkunMock, barangId: string) =>
 	unitDiizinkan(akun, 'barang:kelola').size > 0 &&
 	(!bertransaksi(barangId) || punyaDiPuncak(akun, 'barang:kelola'));
 
@@ -78,7 +78,7 @@ function satuanMaster(nama: string, lama?: Barang) {
 const BUKAN_MASTER = 'Pilih satuan dari daftar master';
 
 /** Pemeriksaan nama, satuan dasar, dan konversi; `rapi` memuat faktor dua desimal. */
-function periksaBarang(
+export function salahBarang(
 	{ nama, satuanDasar, satuan }: Omit<Barang, 'id' | 'kodeBarangId' | 'kode' | 'nusp'>,
 	lama?: Barang
 ) {
@@ -104,7 +104,12 @@ function periksaBarang(
 		const [bulat, pecahan = ''] = faktor.split('.');
 		return { satuan: satuanMaster(nama, lama) ?? nama, faktor: `${Number(bulat)}.${pecahan.padEnd(2, '0')}` };
 	});
-	return { balasan: tidakSah(salah), rapi, dasar: satuanMaster(satuanDasar, lama) ?? satuanDasar };
+	return { salah, rapi, dasar: satuanMaster(satuanDasar, lama) ?? satuanDasar };
+}
+
+function periksaBarang(...isi: Parameters<typeof salahBarang>) {
+	const { salah, ...lain } = salahBarang(...isi);
+	return { balasan: tidakSah(salah), ...lain };
 }
 
 export const barang = [

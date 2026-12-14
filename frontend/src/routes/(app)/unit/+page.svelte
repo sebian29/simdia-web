@@ -12,6 +12,8 @@
 	import { turunan } from '#lib/pohon.ts';
 	import { cekWajib } from '#lib/validasi.ts';
 	import KepalaHalaman from '#lib/komponen/KepalaHalaman.svelte';
+	import SusunanUnit from '#lib/komponen/SusunanUnit.svelte';
+	import { ke } from '#lib/alamat.ts';
 
 	type Unit = components['schemas']['Unit'];
 	type Jenis = components['schemas']['JenisUnit'];
@@ -29,6 +31,8 @@
 	let terpilihId = $state('');
 	let tab = $state('');
 	let pesan = $state('');
+	let tampilan = $state<'susunan' | 'tabel'>('susunan');
+	let urusan = $state.raw<components['schemas']['Urusan'][]>([]);
 	let puncak = $derived(daftar?.find((u) => u.parentId === null));
 	let terpilih = $derived(daftar?.find((u) => u.id === terpilihId));
 	let kelola = $derived(sesi.punya('unit:kelola'));
@@ -43,6 +47,7 @@
 		nama: string;
 		punyaGudang: boolean;
 		aktif: boolean;
+		bidangKode: string;
 		pejabat: Pejabat[];
 	} | null>(null);
 
@@ -52,6 +57,10 @@
 	const tulis = (u: Unit) => `${u.kodeLokasi} ${u.nama}`;
 	const label = (u: Unit) => (u.aktif ? tulis(u) : `${tulis(u)} (nonaktif)`);
 	const namaUnit = (id: string | null) => daftar?.find((u) => u.id === id)?.nama ?? '-';
+	const namaBidang = (kode: string) =>
+		urusan.flatMap((u) => u.bidang).find((b) => b.kode === kode)?.nama ?? '';
+	/** Hanya satuan kerja (anak unit puncak) yang punya bidang urusan. */
+	let isiOpd = $derived(isian !== null && puncak !== undefined && isian.parentId === puncak.id);
 
 	let tabPilihan = $derived([
 		{ nilai: '', teks: 'Semua', jumlah: daftar?.length ?? 0 },
@@ -87,7 +96,10 @@
 	async function muat() {
 		galat = '';
 		try {
-			daftar = await ambil(api.GET('/api/unit'));
+			[daftar, urusan] = await Promise.all([
+				ambil(api.GET('/api/unit')),
+				ambil(api.GET('/api/urusan'))
+			]);
 		} catch (sebab) {
 			if (!(sebab instanceof GalatApi)) throw sebab;
 			galat = sebab.message;
@@ -112,13 +124,19 @@
 			nama: '',
 			punyaGudang: true,
 			aktif: true,
+			bidangKode: '',
 			pejabat: []
 		};
 		terpilihId = '';
 	}
 
 	function bukaUbah(u: Unit) {
-		isian = { ...u, indukAsal: u.parentId, pejabat: u.pejabat.map(pejabatBaru) };
+		isian = {
+			...u,
+			indukAsal: u.parentId,
+			bidangKode: u.bidangKode ?? '',
+			pejabat: u.pejabat.map(pejabatBaru)
+		};
 		terpilihId = '';
 	}
 
@@ -149,6 +167,8 @@
 			kodeLokasi,
 			nama,
 			punyaGudang,
+			// Pengguna yang cakupannya tidak sampai puncak tidak mengubah bidang.
+			...(puncak && { bidangKode: parentId === puncak.id ? ini.bidangKode || null : null }),
 			pejabat: ini.pejabat.map(({ jabatan, nama, nip, pangkat }) => ({
 				jabatan,
 				nama,
@@ -189,7 +209,23 @@
 
 <p role="status">{pesan}</p>
 
-{#if daftar}
+<div class="alih">
+	<div role="group" aria-label="Tampilan unit">
+		<button
+			type="button"
+			aria-pressed={tampilan === 'susunan'}
+			onclick={() => (tampilan = 'susunan')}>Susunan</button
+		>
+		<button type="button" aria-pressed={tampilan === 'tabel'} onclick={() => (tampilan = 'tabel')}>
+			Tabel
+		</button>
+	</div>
+	{#if sesi.punya('barang:baca')}
+		<a href={ke('/data')}>Ekspor dan impor unit</a>
+	{/if}
+</div>
+
+{#if daftar && tampilan === 'tabel'}
 	<TabPilih label="Jenis unit" pilihan={tabPilihan} bind:nilai={tab} />
 {/if}
 
@@ -199,6 +235,9 @@
 	</button>
 {/snippet}
 
+{#if daftar && tampilan === 'susunan' && !galat}
+	<SusunanUnit {daftar} {urusan} onpilih={(id) => (terpilihId = id)} />
+{:else}
 <Tabel
 	judul="Daftar unit kerja"
 	labelCari="Cari kode, nama, atau induk"
@@ -210,6 +249,7 @@
 	kosong="Belum ada unit kerja"
 	aksi={rinci}
 />
+{/if}
 
 <Dialog
 	judul={terpilih?.nama ?? ''}
@@ -230,6 +270,12 @@
 				<dt>Induk</dt>
 				<dd>{namaUnit(terpilih.parentId)}</dd>
 			</div>
+			{#if terpilih.bidangKode}
+				<div>
+					<dt>Bidang urusan</dt>
+					<dd>{terpilih.bidangKode} {namaBidang(terpilih.bidangKode)}</dd>
+				</div>
+			{/if}
 			<div>
 				<dt>Gudang</dt>
 				<dd>{terpilih.punyaGudang ? 'Punya gudang' : 'Tanpa gudang'}</dd>
@@ -289,6 +335,24 @@
 							{/each}
 						</Isian>
 					{/if}
+					{#if isiOpd}
+						<Isian
+							label="Bidang urusan"
+							name="bidangKode"
+							opsional
+							bind:value={isian.bidangKode}
+							galat={errors.bidangKode}
+						>
+							<option value="">Belum ditentukan</option>
+							{#each urusan as u (u.kode)}
+								<optgroup label="{u.kode}. {u.nama}">
+									{#each u.bidang as b (b.kode)}
+										<option value={b.kode}>{b.kode} {b.nama}</option>
+									{/each}
+								</optgroup>
+							{/each}
+						</Isian>
+					{/if}
 					<label class="centang">
 						<input type="checkbox" bind:checked={isian.punyaGudang} />
 						Punya gudang
@@ -344,6 +408,36 @@
 </Dialog>
 
 <style>
+	.alih {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem 1rem;
+		margin-bottom: 1rem;
+	}
+
+	.alih [role='group'] {
+		display: flex;
+		gap: 0.25rem;
+	}
+
+	.alih button {
+		min-height: 2.75rem;
+	}
+
+	.alih button[aria-pressed='true'] {
+		font-weight: 600;
+		background: var(--utama-latar);
+		border-color: var(--utama);
+	}
+
+	.alih a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+	}
+
 	.tindakan {
 		display: flex;
 		flex-wrap: wrap;

@@ -35,6 +35,7 @@
 <script lang="ts">
 	import { dariSen, keDesimal, rupiah, tulisJumlah, uraiSatuan } from '#lib/angka.ts';
 	import Isian from '#lib/komponen/Isian.svelte';
+	import PilihBarang from '#lib/komponen/PilihBarang.svelte';
 	import StokBarang from '#lib/komponen/StokBarang.svelte';
 	import { adalahMasuk, berbiaya, hargaPerDasar, type JenisTransaksi } from '#lib/transaksi.ts';
 	import { tulisFaktor } from '#lib/validasi.ts';
@@ -74,11 +75,6 @@
 	let koreksi = $derived(jenis === 'KOREKSI_TAMBAH');
 	let pakaiHarga = $derived(adalahMasuk(jenis) && !(koreksi && baris.asalItemId));
 
-	const labelBarang = (b: Barang) =>
-		daftarBarang.some((lain) => lain.id !== b.id && lain.nama === b.nama)
-			? `${b.nama} (${b.kode}.${b.nusp})`
-			: b.nama;
-
 	const dibaca = (isian: string) => {
 		const nilai = keDesimal(isian);
 		return nilai === null ? '' : `Terbaca ${rupiah(nilai)}`;
@@ -101,14 +97,13 @@
 <fieldset>
 	<legend>Baris {nomor}</legend>
 
+	{#if onhapus}
+		<button type="button" class="hapus" onclick={onhapus}>Hapus baris {nomor}</button>
+	{/if}
+
 	<div class="kolom">
 		<div class="lebar">
-			<Isian label="Barang" name="barang-{baris.kunci}" bind:value={baris.barangId} galat={galat('barangId')}>
-				<option value="">Pilih barang</option>
-				{#each daftarBarang as b (b.id)}
-					<option value={b.id}>{labelBarang(b)}</option>
-				{/each}
-			</Isian>
+			<PilihBarang daftar={daftarBarang} bind:value={baris.barangId} galat={galat('barangId')} />
 		</div>
 		<Isian label="Satuan" name="satuan-{baris.kunci}" bind:value={baris.satuan} galat={galat('satuan')}>
 			{#if barang}
@@ -203,10 +198,6 @@
 			{/if}
 		</p>
 	{/if}
-
-	{#if onhapus}
-		<button type="button" onclick={onhapus}>Hapus baris {nomor}</button>
-	{/if}
 </fieldset>
 
 <style>
@@ -234,6 +225,11 @@
 
 	.lebar {
 		flex-basis: 100%;
+	}
+
+	.hapus {
+		display: flex;
+		margin: 0 0 0.5rem auto;
 	}
 
 	.hitungan {

@@ -990,6 +990,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/urusan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Nomenklatur urusan beserta bidangnya */
+        get: operations["daftarUrusan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pekerjaan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Proses ekspor dan impor milik pemanggil, terbaru dulu */
+        get: operations["daftarPekerjaan"];
+        put?: never;
+        /**
+         * Memulai ekspor atau impor di latar belakang
+         * @description Balasan 202 segera; kemajuan dibaca dari `GET /api/pekerjaan`. `baris` wajib untuk impor dan diambil
+         *     dari lembar Excel tanpa baris judul. Impor memerlukan `barang:kelola` (barang) atau `unit:kelola` di
+         *     unit puncak (unit). Baris yang gagal dicatat dengan alasannya; baris lain tetap disimpan.
+         *     Satu proses impor per pengguna pada satu waktu (409 `STATUS_TIDAK_SESUAI`).
+         */
+        post: operations["buatPekerjaan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pekerjaan/{id}/hasil": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Isi berkas hasil ekspor yang sudah selesai */
+        get: operations["hasilPekerjaan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pekerjaan/{id}/batalkan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Menghentikan proses yang masih berjalan; baris yang sudah disimpan tetap ada */
+        post: operations["batalkanPekerjaan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1129,6 +1204,8 @@ export interface components {
             jenis: components["schemas"]["JenisUnit"];
             kodeLokasi: string;
             nama: string;
+            /** @description Bidang urusan OPD; turunannya mengikuti induk */
+            bidangKode?: string | null;
             punyaGudang: boolean;
             pejabat: components["schemas"]["Pejabat"][];
             aktif: boolean;
@@ -1138,6 +1215,8 @@ export interface components {
             jenis: components["schemas"]["JenisUnit"];
             kodeLokasi: string;
             nama: string;
+            /** @description Bidang urusan OPD; turunannya mengikuti induk */
+            bidangKode?: string | null;
             punyaGudang: boolean;
             pejabat: components["schemas"]["Pejabat"][];
             aktif: boolean;
@@ -1147,6 +1226,8 @@ export interface components {
             jenis?: components["schemas"]["JenisUnit"];
             kodeLokasi?: string;
             nama?: string;
+            /** @description Bidang urusan OPD; turunannya mengikuti induk */
+            bidangKode?: string | null;
             punyaGudang?: boolean;
             pejabat?: components["schemas"]["Pejabat"][];
             aktif?: boolean;
@@ -1419,8 +1500,54 @@ export interface components {
             semester: components["schemas"]["Semester"];
             alasan: string;
         };
+        Urusan: {
+            kode: string;
+            nama: string;
+            bidang: {
+                /** @description Kode urusan dan bidang, misalnya 1.02 */
+                kode: string;
+                nama: string;
+            }[];
+        };
         /** @enum {string} */
-        JenisLaporan: "penerimaan" | "pengeluaran" | "penyaluran" | "kartu-barang" | "rusak-usang" | "daftar-rusak" | "persediaan" | "mutasi" | "berita-acara-opname";
+        TingkatRekap: "urusan" | "bidang" | "opd" | "sub";
+        /** @enum {string} */
+        JenisPekerjaan: "EKSPOR_BARANG" | "IMPOR_BARANG" | "EKSPOR_UNIT" | "IMPOR_UNIT";
+        PekerjaanInput: {
+            jenis: components["schemas"]["JenisPekerjaan"];
+            namaBerkas?: string;
+            baris?: string[][];
+        };
+        Pekerjaan: {
+            id: components["schemas"]["Id"];
+            jenis: components["schemas"]["JenisPekerjaan"];
+            /** @enum {string} */
+            status: "BERJALAN" | "SELESAI" | "GAGAL" | "DIBATALKAN";
+            namaBerkas: string;
+            total: number;
+            diproses: number;
+            baru: number;
+            diubah: number;
+            gagal: number;
+            /** @description Paling banyak 100 baris gagal pertama */
+            galat: {
+                /** @description Nomor baris pada lembar */
+                baris: number;
+                pesan: string;
+            }[];
+            /** @description Alasan bila seluruh proses gagal; kosong bila tidak */
+            pesan: string;
+            /** Format: date-time */
+            dibuat: string;
+            /** Format: date-time */
+            selesai: string | null;
+        };
+        HasilEkspor: {
+            kolom: string[];
+            baris: string[][];
+        };
+        /** @enum {string} */
+        JenisLaporan: "penerimaan" | "pengeluaran" | "penyaluran" | "kartu-barang" | "rusak-usang" | "daftar-rusak" | "persediaan" | "mutasi" | "rekapitulasi" | "berita-acara-opname";
         KolomLaporan: {
             judul: string;
             /** @description Judul gabungan di atas kolom-kolom berurutan yang sama */
@@ -2926,6 +3053,8 @@ export interface operations {
             query: {
                 unitId: components["schemas"]["Id"];
                 barangId?: components["schemas"]["Id"];
+                /** @description Hanya untuk `rekapitulasi`; baris per urusan, bidang, OPD, atau sub satuan kerja. */
+                tingkat?: components["schemas"]["TingkatRekap"];
                 dari: string;
                 sampai: string;
                 format?: "json" | "pdf" | "xlsx";
@@ -3223,6 +3352,129 @@ export interface operations {
                 };
             };
             400: components["responses"]["Galat400"];
+            401: components["responses"]["Galat401"];
+            403: components["responses"]["Galat403"];
+            404: components["responses"]["Galat404"];
+            409: components["responses"]["Galat409"];
+        };
+    };
+    daftarUrusan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Urutan kode */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Urusan"][];
+                };
+            };
+            401: components["responses"]["Galat401"];
+            403: components["responses"]["Galat403"];
+        };
+    };
+    daftarPekerjaan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar proses */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pekerjaan"][];
+                };
+            };
+            401: components["responses"]["Galat401"];
+            403: components["responses"]["Galat403"];
+        };
+    };
+    buatPekerjaan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PekerjaanInput"];
+            };
+        };
+        responses: {
+            /** @description Diterima */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pekerjaan"];
+                };
+            };
+            400: components["responses"]["Galat400"];
+            401: components["responses"]["Galat401"];
+            403: components["responses"]["Galat403"];
+            409: components["responses"]["Galat409"];
+        };
+    };
+    hasilPekerjaan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Judul kolom dan baris */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HasilEkspor"];
+                };
+            };
+            401: components["responses"]["Galat401"];
+            403: components["responses"]["Galat403"];
+            404: components["responses"]["Galat404"];
+        };
+    };
+    batalkanPekerjaan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dibatalkan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pekerjaan"];
+                };
+            };
             401: components["responses"]["Galat401"];
             403: components["responses"]["Galat403"];
             404: components["responses"]["Galat404"];

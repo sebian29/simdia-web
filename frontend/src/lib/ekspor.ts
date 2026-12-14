@@ -23,6 +23,8 @@ export type Lembar = {
 	/** Per kolom: true untuk uang, yang selalu ditulis dua desimal. */
 	uang?: boolean[];
 	ttd?: Tanda[];
+	/** Excel tanpa judul dan hiasan: baris pertama judul kolom, supaya bisa diimpor lagi. */
+	polos?: boolean;
 	/** Halaman atau lembar tambahan sesudah tanda tangan. */
 	lampiran?: Lembar[];
 };
@@ -118,10 +120,12 @@ export async function keExcel(l: Lembar): Promise<void> {
 			])
 		];
 	};
-	const data = [l, ...(l.lampiran ?? [])].flatMap((bagian, n) => [
-		...(n ? [[], []] : []),
-		...satu(bagian)
-	]);
+	const data = l.polos
+		? [l.kolom.map(tebal), ...l.baris.map((b) => b.map((value) => ({ value })))]
+		: [l, ...(l.lampiran ?? [])].flatMap((bagian, n) => [
+				...(n ? [[], []] : []),
+				...satu(bagian)
+			]);
 	const columns = l.kolom.map((judul, i) => ({
 		width: Math.min(
 			48,

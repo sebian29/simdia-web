@@ -7,11 +7,13 @@
 		terbuka: boolean;
 		/** Diminta menutup (Escape atau tombol Tutup); pemanggil yang mengubah `terbuka`. */
 		ontutup: () => void;
+		/** Untuk isi bertabel atau berkolom. */
+		besar?: boolean;
 		/** Hanya dirender selama terbuka, jadi isinya selalu mulai dari keadaan baru. */
 		children: Snippet;
 	};
 
-	let { judul, terbuka, ontutup, children }: Props = $props();
+	let { judul, terbuka, ontutup, besar = false, children }: Props = $props();
 
 	const id = $props.id();
 	let dialog: HTMLDialogElement;
@@ -52,6 +54,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <dialog
 	bind:this={dialog}
+	class:besar
 	aria-labelledby="{id}-judul"
 	onkeydown={putarFokus}
 	oncancel={(event) => {
@@ -84,6 +87,23 @@
 		border: 1px solid var(--garis);
 		border-radius: var(--radius-kartu);
 		overflow-y: auto;
+	}
+
+	dialog.besar {
+		width: min(68rem, calc(100vw - 2rem));
+		padding: 1.5rem;
+	}
+
+	/* Di ponsel dialog lebar memakai seluruh layar. */
+	@media (max-width: 40rem) {
+		dialog.besar {
+			width: 100vw;
+			max-width: 100vw;
+			height: 100dvh;
+			max-height: 100dvh;
+			padding: 1rem;
+			border-radius: 0;
+		}
 	}
 
 	dialog::backdrop {

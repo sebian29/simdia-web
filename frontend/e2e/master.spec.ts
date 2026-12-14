@@ -18,6 +18,7 @@ const baris = (page: Page, teks: string | RegExp) =>
 
 test('unit disaring per jenis dan dicari', async ({ page }) => {
 	await masuk(page, 'admin@contoh.test', 'Unit kerja');
+	await page.getByRole('button', { name: 'Tabel', exact: true }).click();
 	await expect(baris(page, 'Dinas Contoh A').first()).toBeVisible();
 
 	const tab = page.getByRole('group', { name: 'Jenis unit' });
@@ -33,6 +34,7 @@ test('unit disaring per jenis dan dicari', async ({ page }) => {
 
 test('unit tidak bisa dipindah ke bawah turunannya sendiri', async ({ page }) => {
 	await masuk(page, 'admin@contoh.test', 'Unit kerja');
+	await page.getByRole('button', { name: 'Tabel', exact: true }).click();
 	await page.getByRole('button', { name: 'Rincian Dinas Contoh A' }).click();
 	await page.getByRole('button', { name: 'Ubah', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Ubah unit' });
@@ -53,6 +55,7 @@ test('unit tidak bisa dipindah ke bawah turunannya sendiri', async ({ page }) =>
 
 test('menambah sub unit lalu menonaktifkannya', async ({ page }) => {
 	await masuk(page, 'admin@contoh.test', 'Unit kerja');
+	await page.getByRole('button', { name: 'Tabel', exact: true }).click();
 	await page.getByRole('button', { name: 'Rincian UPT Contoh B' }).click();
 	await page.getByRole('button', { name: 'Tambah sub unit' }).click();
 	const dialog = page.getByRole('dialog', { name: 'Tambah unit' });
@@ -194,4 +197,16 @@ test('tambah barang tanpa cabang persediaan aktif menampilkan penjelasan', async
 	const dialog = page.getByRole('dialog', { name: 'Tambah barang' });
 	await expect(dialog).toContainText('cabang 1.1.7 Persediaan belum ada atau nonaktif');
 	await expect(dialog.getByRole('radio')).toHaveCount(0);
+});
+
+test('susunan unit berjenjang dapat dicari dan sub unit dibuka', async ({ page }) => {
+	await masuk(page, 'admin@contoh.test', 'Unit kerja');
+	await expect(page.getByText('Tanpa bidang urusan')).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'UPT Contoh A', exact: true })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Sub satuan kerja Dinas Contoh A' }).click();
+	await expect(page.getByRole('button', { name: 'UPT Contoh A', exact: true })).toBeVisible();
+
+	await page.getByLabel('Cari satuan kerja').fill('contoh b');
+	await expect(page.getByRole('button', { name: 'Dinas Contoh A', exact: true })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'UPT Contoh B', exact: true })).toBeVisible();
 });

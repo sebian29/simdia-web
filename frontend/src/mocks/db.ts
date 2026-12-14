@@ -35,6 +35,8 @@ export interface DataMock {
 	opname: Skema['Opname'][];
 	periode: Skema['Periode'][];
 	tutupBuku: TutupBukuMock[];
+	/** Proses ekspor/impor beserta id akun pemiliknya. */
+	pekerjaan: (Skema['Pekerjaan'] & { pemilik: string })[];
 	identitas: Skema['Identitas'];
 	audit: Skema['Audit'][];
 	sesiPenggunaId: string | null;
@@ -78,13 +80,16 @@ function unitContoh(): Skema['Unit'][] {
 		aktif: true
 	});
 
-	return [
+	const hasil: Skema['Unit'][] = [
 		unit('u-pemda', null, 'PENGELOLA', '00', 'Pemerintah Daerah Contoh', 1),
 		unit('u-dinas-a', 'u-pemda', 'PENGGUNA', '00.01', 'Dinas Contoh A', 2),
 		unit('u-kuasa-a', 'u-dinas-a', 'KUASA_PENGGUNA', '00.01.01', 'UPT Contoh A', 3),
 		unit('u-dinas-b', 'u-pemda', 'PENGGUNA', '00.02', 'Dinas Contoh B', 4),
 		unit('u-kuasa-b', 'u-dinas-b', 'KUASA_PENGGUNA', '00.02.01', 'UPT Contoh B', 5)
 	];
+	hasil[1].bidangKode = '1.01';
+	hasil[3].bidangKode = '1.02';
+	return hasil;
 }
 
 function peranContoh(): Skema['Peran'][] {
@@ -281,6 +286,7 @@ function contoh(): DataMock {
 		opname: [],
 		periode: [],
 		tutupBuku: [],
+		pekerjaan: [],
 		identitas: identitasBawaan(),
 		audit: [],
 		sesiPenggunaId: null,
@@ -292,7 +298,7 @@ function contoh(): DataMock {
 const penyimpanan = () => (typeof window === 'undefined' ? undefined : window.localStorage);
 
 /** Data contoh besar tidak muat di localStorage; yang disimpan hanya dokumen yang berbeda. */
-const KUNCI_BESAR = 'simdia.mock.besar.v2';
+const KUNCI_BESAR = 'simdia.mock.besar.v3';
 type Simpanan = { acuan: string; data: DataMock; ubahan: DataMock['transaksi'] };
 
 let besar = false;
@@ -339,6 +345,7 @@ export const db = {
 			}
 			// Data tersimpan lama belum punya master satuan.
 			data.satuan ??= satuanContoh();
+			data.pekerjaan ??= [];
 		}
 		return data;
 	},

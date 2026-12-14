@@ -48,7 +48,25 @@
 	let alasan = $state<string | null>(null);
 	let halaman = $state(1);
 	let ukuran = $state(10);
-	let saldo = $derived(potong(rincian?.saldo ?? [], halaman, ukuran));
+	let cari = $state('');
+	let saldoCocok = $derived(
+		(rincian?.saldo ?? []).filter((s) =>
+			s.barangNama.toLowerCase().includes(cari.trim().toLowerCase())
+		)
+	);
+	let saldo = $derived(potong(saldoCocok, halaman, ukuran));
+
+	const TAHAP = [
+		['Diajukan', 'Pengurus Barang unit'],
+		['Disetujui', 'Pengguna Barang'],
+		['Disahkan', 'Pengurus Barang Pengelola']
+	];
+	/** Jumlah tahap yang sudah dilalui pengajuan yang dibuka. */
+	const dilalui = $derived(
+		rincian
+			? { MENUNGGU_PENGGUNA: 1, MENUNGGU_PENGELOLA: 2, DISAHKAN: 3, DITOLAK: 0 }[rincian.status]
+			: 0
+	);
 
 	const bolehAjukan = $derived(sesi.punya('tutupbuku:ajukan'));
 	let terpilih = $derived(
@@ -115,6 +133,7 @@
 	const buka = (id: string) =>
 		jalankan(async () => {
 			halaman = 1;
+			cari = '';
 			alasan = null;
 			rincian = await ambil(api.GET('/api/tutup-buku/{id}', { params: { path: { id } } }));
 		});
@@ -253,29 +272,58 @@
 	judul={rincian ? `Tutup buku ${rincian.tahun}, ${rincian.unitNama}` : 'Tutup buku'}
 	terbuka={rincian !== null}
 	ontutup={() => (rincian = null)}
+	besar
 >
 	{#if rincian}
 		<p data-fokus tabindex="-1">
 			<span class="lencana {STATUS[rincian.status].nada}">{STATUS[rincian.status].teks}</span>
 		</p>
 
-		<h3>Riwayat</h3>
-		<ul class="riwayat">
-			{#each rincian.riwayat as r, i (i)}
-				<li>
-					<strong>{AKSI[r.aksi]}</strong> oleh {r.pelaku}, {waktu(r.waktu)}
-					{#if r.catatan}<span>Alasan: {r.catatan}</span>{/if}
+		<ol class="langkah" aria-label="Kemajuan persetujuan">
+			{#each TAHAP as [nama, oleh], i (nama)}
+				<li class:lewat={i < dilalui} aria-current={i === dilalui ? 'step' : undefined}>
+					<span class="nomor">{i + 1}</span>
+					<span>
+						<strong>{nama}</strong>
+						<small>{oleh}{i < dilalui ? ', selesai' : i === dilalui ? ', ditunggu' : ''}</small>
+					</span>
 				</li>
 			{/each}
-		</ul>
+		</ol>
 
-		<h3>
-			{rincian.status === 'DISAHKAN'
-				? `Saldo awal ${rincian.tahun + 1}`
-				: `Saldo akhir 31 Desember ${rincian.tahun}`}
-		</h3>
-		<p>{rincian.jumlahBarang} barang, {rupiah(rincian.nilai)}</p>
-		{#if saldo.baris.length}
+		<div class="dua">
+			<section aria-labelledby="judul-saldo-ringkas">
+				<h3 id="judul-saldo-ringkas">
+					{rincian.status === 'DISAHKAN'
+						? `Saldo awal ${rincian.tahun + 1}`
+						: `Saldo akhir 31 Desember ${rincian.tahun}`}
+				</h3>
+				<p class="nilai">{rupiah(rincian.nilai)}</p>
+				<p class="redup">{rincian.jumlahBarang} barang</p>
+			</section>
+			<section aria-labelledby="judul-riwayat">
+				<h3 id="judul-riwayat">Riwayat</h3>
+				<ul class="riwayat">
+					{#each rincian.riwayat as r, i (i)}
+						<li>
+							<strong>{AKSI[r.aksi]}</strong> oleh {r.pelaku}, {waktu(r.waktu)}
+							{#if r.catatan}<span>Alasan: {r.catatan}</span>{/if}
+						</li>
+					{/each}
+				</ul>
+			</section>
+		</div>
+
+		{#if rincian.saldo?.length}
+			<input
+				type="search"
+				class="cari"
+				aria-label="Cari barang pada saldo"
+				placeholder="Cari barang"
+				bind:value={cari}
+				oninput={() => (halaman = 1)}
+				onkeydown={(e) => e.key === 'Enter' && e.preventDefault()}
+			/>
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 			<div class="gulung" role="region" aria-label="Tabel saldo" tabindex="0">
 				<table aria-label="Saldo per barang">
@@ -304,6 +352,8 @@
 									{/if}
 								</td>
 							</tr>
+						{:else}
+							<tr><td colspan="4">Tidak ada barang yang cocok.</td></tr>
 						{/each}
 					</tbody>
 				</table>
@@ -312,7 +362,7 @@
 				judul="Saldo per barang"
 				halaman={saldo.halaman}
 				jumlahHalaman={saldo.jumlahHalaman}
-				total={rincian.saldo!.length}
+				total={saldoCocok.length}
 				{ukuran}
 				onhalaman={(h) => (halaman = h)}
 				onukuran={(u) => {
@@ -343,10 +393,10 @@
 				{/snippet}
 			</Formulir>
 		{:else if rincian.tindakan.length}
-			{#if rincian.tindakan.includes('sahkan')}
-				<p>Sesudah disahkan, tahun {rincian.tahun} tidak bisa dibuka lagi.</p>
-			{/if}
 			<div class="tindakan">
+				{#if rincian.tindakan.includes('sahkan')}
+					<p>Sesudah disahkan, tahun {rincian.tahun} tidak bisa dibuka lagi.</p>
+				{/if}
 				{#if rincian.tindakan.includes('setujui')}
 					<button type="button" class="utama" disabled={sibuk} onclick={() => lanjutkan('setujui')}>
 						Setujui
@@ -405,6 +455,7 @@
 	}
 
 	.gulung {
+		position: relative;
 		overflow-x: auto;
 	}
 
@@ -438,10 +489,100 @@
 	}
 
 	.tindakan {
+		position: sticky;
+		bottom: -1.5rem;
 		display: flex;
 		flex-wrap: wrap;
+		align-items: center;
+		justify-content: flex-end;
 		gap: 0.5rem;
 		margin-top: 1rem;
+		padding: 0.75rem 0 1.5rem;
+		background: var(--permukaan);
+		border-top: 1px solid var(--garis);
+	}
+
+	.tindakan p {
+		flex: 1 1 14rem;
+		margin: 0;
+		color: var(--teks-redup);
+	}
+
+	.langkah {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+		gap: 0.5rem;
+		margin: 0 0 1.25rem;
+		padding: 0;
+		list-style: none;
+	}
+
+	.langkah li {
+		display: flex;
+		align-items: center;
+		gap: 0.625rem;
+		padding: 0.625rem 0.75rem;
+		border: 1px solid var(--garis);
+		border-radius: var(--radius);
+	}
+
+	.langkah li[aria-current] {
+		border: 2px solid var(--kuning);
+	}
+
+	.langkah small {
+		display: block;
+		color: var(--teks-redup);
+	}
+
+	.nomor {
+		display: grid;
+		flex: none;
+		place-items: center;
+		width: 1.75rem;
+		height: 1.75rem;
+		font-weight: 700;
+		background: var(--permukaan-redup);
+		border-radius: 50%;
+	}
+
+	.lewat .nomor {
+		color: var(--atas-utama);
+		background: var(--utama);
+	}
+
+	.dua {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+		gap: 0 2rem;
+		margin-bottom: 1rem;
+	}
+
+	.dua h3 {
+		margin: 0 0 0.25rem;
+	}
+
+	.dua p {
+		margin: 0;
+	}
+
+	.nilai {
+		font-size: 1.5rem;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.redup {
+		color: var(--teks-redup);
+	}
+
+	table[aria-label='Saldo per barang'] {
+		min-width: 36rem;
+	}
+
+	.cari {
+		width: min(20rem, 100%);
+		margin-bottom: 0.5rem;
 	}
 
 	.tersembunyi {

@@ -16,6 +16,7 @@ test('tiap hak membuka menunya, dalam urutan menu', () => {
 		['/kodefikasi', 'kodefikasi:baca'],
 		['/satuan', 'barang:baca'],
 		['/unit', 'unit:baca'],
+		['/data', 'barang:baca'],
 		['/pengguna', 'pengguna:baca'],
 		['/peran', 'peran:kelola'],
 		['/audit', 'audit:baca'],

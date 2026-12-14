@@ -6,7 +6,7 @@
 import { http, HttpResponse } from 'msw';
 import { dariSen, keSen } from '#lib/angka.ts';
 import type { components } from '#lib/api/schema.d.ts';
-import { JUDUL_LAPORAN, type JenisLaporan } from '#lib/laporan.ts';
+import { JUDUL_LAPORAN, type JenisLaporan, NAMA_TINGKAT, type TingkatRekap } from '#lib/laporan.ts';
 import {
 	NAMA_SEMESTER,
 	rentangSemester,
@@ -16,6 +16,7 @@ import {
 } from '#lib/periode.ts';
 import { turunan } from '#lib/pohon.ts';
 import { hargaPerDasar, hariIni, LABEL_JENIS } from '#lib/transaksi.ts';
+import { URUSAN } from '../unitDaerah.ts';
 import { db, type DataMock } from '../db.ts';
 import { nilaiBarang } from '../penilaian.ts';
 import { idAsal, sisaLapisan, type Sumber } from '../stok.ts';
@@ -38,6 +39,8 @@ interface Permintaan {
 	sampai: string;
 	/** Hanya untuk kartu barang. */
 	barang?: Barang;
+	/** Hanya untuk rekapitulasi. */
+	tingkat: TingkatRekap;
 }
 
 /** Satu lapisan yang masuk ke atau keluar dari satu unit. */
@@ -416,6 +419,76 @@ function mutasi(p: Permintaan) {
 	return { ...hasil, total };
 }
 
+/** Kelompok sebuah unit pada tingkat rekap: kode untuk urutan dan nama untuk ditampilkan. */
+function kelompok(u: Unit, tingkat: TingkatRekap): [kode: string, nama: string] {
+	if (tingkat === 'sub' || u.parentId === null) return [u.kodeLokasi, u.nama];
+	// OPD adalah leluhur tepat di bawah unit puncak.
+	let opd = u;
+	for (;;) {
+		const induk = db.data.unit.find((x) => x.id === opd.parentId);
+		if (!induk || induk.parentId === null) break;
+		opd = induk;
+	}
+	if (tingkat === 'opd') return [opd.kodeLokasi, opd.nama];
+	const bidang = opd.bidangKode;
+	const urusan = URUSAN.find((x) => x.kode === bidang?.split('.')[0]);
+	if (!urusan) return ['-', tingkat === 'urusan' ? 'Tanpa urusan' : 'Tanpa bidang'];
+	if (tingkat === 'urusan') return [urusan.kode, urusan.nama];
+	return [bidang!, urusan.bidang.find((b) => b.kode === bidang)?.nama ?? bidang!];
+}
+
+/**
+ * Saldo awal, mutasi, dan saldo akhir per kelompok unit. Dihitung sekali lewat seluruh gerak lalu
+ * dijumlahkan, jadi totalnya sama dengan laporan mutasi untuk unit yang sama.
+ */
+function rekapitulasi(p: Permintaan) {
+	const perUnit = new Map<string, number[]>();
+	for (const barang of db.data.barang) {
+		for (const g of db.ingat(`gerak:${barang.id}`, () => gerakBarang(barang))) {
+			if (!p.unit.has(g.unitId) || g.transaksi.tanggal > p.sampai) continue;
+			let angka = perUnit.get(g.unitId);
+			if (!angka) perUnit.set(g.unitId, (angka = [0, 0, 0, 0]));
+			const masuk = g.arah === 'MASUK';
+			const tanda = masuk ? g.nilai : -g.nilai;
+			if (g.transaksi.tanggal < p.dari) angka[0] += tanda;
+			else angka[masuk ? 1 : 2] += g.nilai;
+			angka[3] += tanda;
+		}
+	}
+	const per = new Map<string, { kode: string; nama: string; angka: number[] }>();
+	for (const u of db.data.unit) {
+		if (!p.unit.has(u.id)) continue;
+		const [kode, nama] = kelompok(u, p.tingkat);
+		const ada = per.get(kode) ?? { kode, nama, angka: [0, 0, 0, 0] };
+		per.set(kode, ada);
+		perUnit.get(u.id)?.forEach((n, i) => (ada.angka[i] += n));
+	}
+	const daftar = [...per.values()].sort((a, b) =>
+		a.kode.localeCompare(b.kode, 'id', { numeric: true })
+	);
+	type Baris = (typeof daftar)[number];
+	const hasil = tabel<Baris>(
+		[
+			[teks('No.'), (_, n) => String(n + 1)],
+			[teks('Kode'), (x) => x.kode],
+			[teks(NAMA_TINGKAT[p.tingkat]), (x) => x.nama],
+			[uang('Saldo Awal (Rp)'), (x) => dariSen(x.angka[0])],
+			[uang('Nilai Mutasi Tambah (Rp)'), (x) => dariSen(x.angka[1])],
+			[uang('Nilai Mutasi Kurang (Rp)'), (x) => dariSen(x.angka[2])],
+			[uang('Saldo Akhir (Rp)'), (x) => dariSen(x.angka[3])]
+		],
+		daftar
+	);
+	const total = daftar.length
+		? barisTotal(
+				hasil.kolom,
+				2,
+				Object.fromEntries([0, 1, 2, 3].map((i) => [i + 3, jumlah(daftar, (x) => x.angka[i])]))
+			)
+		: [];
+	return { ...hasil, total };
+}
+
 const kepalaUnit = (u: Unit) => u.pejabat.find((x) => !/pengurus/i.test(x.jabatan));
 const pengurus = (u: Unit) => u.pejabat.find((x) => /pengurus/i.test(x.jabatan));
 const sebutan = (u: Unit) =>
@@ -637,6 +710,24 @@ function susun(jenis: JenisLaporan, p: Permintaan): Skema['TabelLaporan'] {
 				}
 			};
 		}
+		case 'rekapitulasi':
+			return {
+				...kosong,
+				...rekapitulasi(p),
+				judul: [
+					`REKAPITULASI PERSEDIAAN PER ${NAMA_TINGKAT[p.tingkat].toUpperCase()}`,
+					`${sebutan(unit)} ${unit.nama}`.toUpperCase(),
+					...periode.semester,
+					...periode.tahun
+				],
+				kepala: {
+					...pemda,
+					Provinsi: identitas.provinsi || '-',
+					'Kabupaten/Kota': identitas.kabupatenKota || '-',
+					...(periode.semesterPas ? {} : rentang)
+				},
+				ttd: satuTtd
+			};
 		case 'daftar-rusak':
 			return {
 				...kosong,
@@ -722,6 +813,7 @@ export const laporan = [
 		if (unitId && (!unit || !cakupan.has(unitId))) return tidakDitemukan();
 
 		const barang = db.data.barang.find((b) => b.id === barangId);
+		const tingkat = (query.get('tingkat') || 'opd') as TingkatRekap;
 		const salah = tidakSah({
 			unitId: unit ? null : 'Pilih unit kerja',
 			dari: tanggalSah(dari) ? null : 'Tanggal tidak sah',
@@ -731,6 +823,7 @@ export const laporan = [
 					? 'Tidak boleh sebelum tanggal awal'
 					: null,
 			barangId: jenis === 'kartu-barang' && !barang ? 'Pilih barang' : null,
+			tingkat: Object.hasOwn(NAMA_TINGKAT, tingkat) ? null : 'Tingkat rekap tidak dikenal',
 			format: ['json', 'pdf', 'xlsx'].includes(format) ? null : 'Format tidak dikenal'
 		});
 		if (salah) return salah;
@@ -744,7 +837,8 @@ export const laporan = [
 				dipilih: unit!,
 				dari,
 				sampai,
-				barang
+				barang,
+				tingkat
 			})
 		);
 	})

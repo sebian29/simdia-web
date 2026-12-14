@@ -20,6 +20,7 @@ const MENU: MenuItem[] = [
 	butir('/kodefikasi', 'Kodefikasi', 'kodefikasi:baca', 'Data induk', 'kodefikasi'),
 	butir('/satuan', 'Satuan barang', 'barang:baca', 'Data induk', 'satuan'),
 	butir('/unit', 'Unit kerja', 'unit:baca', 'Data induk', 'unit'),
+	butir('/data', 'Ekspor & impor', 'barang:baca', 'Data induk', 'data'),
 	butir('/pengguna', 'Pengguna', 'pengguna:baca', 'Administrasi', 'pengguna'),
 	butir('/peran', 'Peran', 'peran:kelola', 'Administrasi', 'peran'),
 	butir('/audit', 'Log audit', 'audit:baca', 'Administrasi', 'audit'),

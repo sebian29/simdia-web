@@ -1,13 +1,14 @@
 /**
  * Data contoh besar untuk demo: sekitar 100.000 baris (unit kerja, kodefikasi, barang, dokumen, dan
  * baris barang). Acaknya berbenih tetap, jadi tanggal acuan yang sama menghasilkan data yang sama.
- * Semua nama, kode, dan harga karangan untuk demo.
+ * Susunan unit dari `unitDaerah.ts`; orang, barang, dokumen, dan harga karangan untuk demo.
  */
 import { dariSen } from '../lib/angka.ts';
 import type { components } from '../lib/api/schema.d.ts';
 import type { DataMock } from './db.ts';
 import { nilaiBarang } from './penilaian.ts';
 import { idAsal, kelompokKejadian, sisaLapisan } from './stok.ts';
+import { SATUAN_KERJA } from './unitDaerah.ts';
 
 type Skema = components['schemas'];
 type Transaksi = Skema['Transaksi'];
@@ -15,48 +16,7 @@ type Item = Skema['TransaksiItem'];
 type Barang = DataMock['barang'][number];
 
 const JUMLAH_DOKUMEN = 32_500;
-const UNIT_PER_DINAS = 4;
 
-const DINAS = [
-	'Dinas Pendidikan',
-	'Dinas Kesehatan',
-	'Dinas Pekerjaan Umum',
-	'Dinas Perumahan Rakyat',
-	'Dinas Sosial',
-	'Dinas Tenaga Kerja',
-	'Dinas Pemberdayaan Perempuan',
-	'Dinas Ketahanan Pangan',
-	'Dinas Lingkungan Hidup',
-	'Dinas Kependudukan',
-	'Dinas Pemberdayaan Desa',
-	'Dinas Pengendalian Penduduk',
-	'Dinas Perhubungan',
-	'Dinas Komunikasi',
-	'Dinas Koperasi',
-	'Dinas Penanaman Modal',
-	'Dinas Pemuda dan Olahraga',
-	'Dinas Kebudayaan',
-	'Dinas Perpustakaan',
-	'Dinas Kearsipan',
-	'Dinas Perikanan',
-	'Dinas Pariwisata',
-	'Dinas Pertanian',
-	'Dinas Perdagangan',
-	'Dinas Perindustrian',
-	'Sekretariat Daerah',
-	'Sekretariat DPRD',
-	'Inspektorat',
-	'Badan Perencanaan',
-	'Badan Keuangan',
-	'Badan Kepegawaian',
-	'Badan Penelitian',
-	'Badan Penanggulangan Bencana',
-	'Satuan Polisi Pamong Praja',
-	'Kecamatan Utara',
-	'Kecamatan Selatan',
-	'Kecamatan Timur',
-	'Kecamatan Barat'
-];
 
 /** [satuan dasar, satuan kemasan, isi kemasan, harga dasar rupiah] */
 type Jenis = [nama: string, satuan: string, kemasan: string, isi: number, harga: number];
@@ -242,66 +202,44 @@ const dua = (n: number) => String(n).padStart(2, '0');
 const tiga = (n: number) => String(n).padStart(3, '0');
 const nip = (n: number) => String(n).padStart(18, '0');
 
-function unitTambahan(ada: Skema['Unit'][]): Skema['Unit'][] {
-	const hasil = [...ada];
-	let nomor = ada.length;
-	const unit = (
-		id: string,
-		parentId: string,
-		jenis: Skema['JenisUnit'],
-		kodeLokasi: string,
-		nama: string
-	) => {
-		nomor++;
-		hasil.push({
-			id,
-			parentId,
-			jenis,
-			kodeLokasi,
-			nama,
-			punyaGudang: true,
-			pejabat: [
-				{
-					jabatan: 'Pengguna Barang',
-					nama: `Pejabat Contoh ${nomor}`,
-					nip: nip(1000 + nomor),
-					pangkat: 'Pembina (IV/a)'
-				},
-				{
-					jabatan: 'Pengurus Barang',
-					nama: `Pengurus Contoh ${nomor}`,
-					nip: nip(2000 + nomor),
-					pangkat: 'Penata (III/c)'
-				}
-			],
-			aktif: true
-		});
-	};
+/** Kode sub satuan kerja yang dipakai akun demo tetap memakai id lama. */
+const ID_DEMO: Record<string, string> = {
+	'1.01.01.00': 'u-dinas-a',
+	'1.01.01.01': 'u-kuasa-a',
+	'1.02.01.00': 'u-dinas-b',
+	'1.02.01.01': 'u-kuasa-b'
+};
 
-	// Dinas A dan B sudah ada beserta satu UPT masing-masing.
-	for (const [induk, kode, huruf] of [
-		['u-dinas-a', '00.01', 'A'],
-		['u-dinas-b', '00.02', 'B']
-	]) {
-		for (let n = 2; n <= UNIT_PER_DINAS; n++) {
-			unit(
-				`${induk}-${n}`,
-				induk,
-				'KUASA_PENGGUNA',
-				`${kode}.${dua(n)}`,
-				`UPT Contoh ${huruf}${n}`
-			);
-		}
-	}
-	DINAS.forEach((nama, i) => {
-		const kode = `00.${dua(i + 3)}`;
-		const id = `u-opd-${i + 3}`;
-		unit(id, 'u-pemda', 'PENGGUNA', kode, `${nama} Contoh`);
-		for (let n = 1; n <= UNIT_PER_DINAS; n++) {
-			unit(`${id}-${n}`, id, 'KUASA_PENGGUNA', `${kode}.${dua(n)}`, `UPT ${n} ${nama} Contoh`);
-		}
+/** Susunan satuan kerja nyata dengan pejabat karangan, di bawah unit puncak data dasar. */
+function unitDaerah(dasar: Skema['Unit'][]): Skema['Unit'][] {
+	const puncak = dasar.find((u) => u.parentId === null)!;
+	const id = (kode: string) => ID_DEMO[kode] ?? `u-${kode}`;
+	const orang = (awalan: string, jabatan: string, nomor: number, pangkat: string) => ({
+		jabatan,
+		nama: `${awalan} Contoh ${nomor}`,
+		nip: nip(nomor),
+		pangkat
 	});
-	return hasil;
+	return [
+		puncak,
+		...SATUAN_KERJA.map(([kode, nama], i): Skema['Unit'] => {
+			const opd = kode.endsWith('.00');
+			return {
+				id: id(kode),
+				parentId: opd ? puncak.id : id(`${kode.slice(0, -2)}00`),
+				jenis: opd ? 'PENGGUNA' : 'KUASA_PENGGUNA',
+				kodeLokasi: kode,
+				nama,
+				...(opd && { bidangKode: kode.slice(0, 4) }),
+				punyaGudang: true,
+				pejabat: [
+					orang('Pejabat', 'Pengguna Barang', 1000 + i, 'Pembina (IV/a)'),
+					orang('Pengurus', 'Pengurus Barang', 2000 + i, 'Penata (III/c)')
+				],
+				aktif: true
+			};
+		})
+	];
 }
 
 function katalog(dasar: DataMock) {
@@ -446,7 +384,14 @@ export function contohBesar(dasar: DataMock, acuan: string): DataMock {
 	const antara = (dari: number, sampai: number) => dari + Math.floor(r() * (sampai - dari + 1));
 	const pilih = <T>(daftar: T[]) => daftar[Math.floor(r() * daftar.length)];
 
-	const unit = unitTambahan(dasar.unit);
+	const unit = unitDaerah(dasar.unit);
+	// Nama unit pada akun demo mengikuti susunan yang baru.
+	const namaUnit = new Map(unit.map((u) => [u.id, u.nama]));
+	const pengguna = dasar.pengguna.map((a) => ({
+		...a,
+		unitNama: namaUnit.get(a.unitId) ?? a.unitNama,
+		peran: a.peran.map((p) => ({ ...p, unitNama: namaUnit.get(p.unitId) ?? p.unitNama }))
+	}));
 	const { kodeBarang, barang, harga } = katalog(dasar);
 	const perId = new Map(barang.map((b) => [b.id, b]));
 
@@ -581,5 +526,5 @@ export function contohBesar(dasar: DataMock, acuan: string): DataMock {
 
 	nilai(transaksi);
 	const tertutup = semesterTertutup(transaksi, perId, Number(acuan.slice(0, 4)) - 1);
-	return { ...dasar, unit, kodeBarang, barang, transaksi, ...tertutup };
+	return { ...dasar, unit, pengguna, kodeBarang, barang, transaksi, ...tertutup };
 }

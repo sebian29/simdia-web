@@ -13,6 +13,7 @@
 	import KepalaHalaman from '#lib/komponen/KepalaHalaman.svelte';
 	import MenuEkspor from '#lib/komponen/MenuEkspor.svelte';
 	import Paginasi from '#lib/komponen/Paginasi.svelte';
+	import TabPilih from '#lib/komponen/TabPilih.svelte';
 	import { NAMA_SEMESTER, NAMA_STATUS_OPNAME, tanggalPendek } from '#lib/periode.ts';
 	import { namaUnit } from '#lib/unit.ts';
 	import { potong } from '#lib/tabel.ts';
@@ -129,7 +130,7 @@
 	let halamanItem = $state(1);
 	let ukuranItem = $state(20);
 
-	const hasilHitung = (i: OpnameItem) => selisih(i).split(' ')[0] || 'Belum dihitung';
+	const hasilHitung = (i: OpnameItem) => selisih(i).split(' ')[0] || 'Belum';
 
 	let cocok = $derived(
 		(opname?.item ?? [])
@@ -141,6 +142,29 @@
 			)
 	);
 	let tampil = $derived(potong(cocok, halamanItem, ukuranItem));
+
+	let jumlahHasil = $derived.by(() => {
+		const jumlah: Record<string, number> = { Sesuai: 0, Lebih: 0, Kurang: 0, Belum: 0 };
+		for (const i of opname?.item ?? []) jumlah[hasilHitung(i)]++;
+		return jumlah;
+	});
+	let dihitung = $derived((opname?.item.length ?? 0) - jumlahHasil.Belum);
+	let pilihanHasil = $derived([
+		{ nilai: '', teks: 'Semua', jumlah: opname?.item.length ?? 0 },
+		{ nilai: 'Belum', teks: 'Belum dihitung', jumlah: jumlahHasil.Belum },
+		{ nilai: 'Sesuai', teks: 'Sesuai', jumlah: jumlahHasil.Sesuai },
+		{ nilai: 'Lebih', teks: 'Lebih', jumlah: jumlahHasil.Lebih },
+		{ nilai: 'Kurang', teks: 'Kurang', jumlah: jumlahHasil.Kurang }
+	]);
+	const NADA: Record<string, string> = {
+		Sesuai: 'baik',
+		Lebih: 'peringatan',
+		Kurang: 'buruk',
+		Belum: 'netral'
+	};
+
+	/** Mengisi fisik dengan stok buku untuk satu barang yang hitungannya cocok. */
+	const samakan = (i: OpnameItem) => (fisik[i.barangId] = tulisJumlah(i.qtyBuku));
 
 	const lembar = () => ({
 		judul: `${judul} ${unit(opname!.unitId)}`,
@@ -276,6 +300,13 @@
 				</div>
 			{/if}
 		</dl>
+		{#if o.item.length}
+			<div class="kemajuan">
+				<progress max={o.item.length} value={dihitung} aria-label="Barang yang sudah dihitung"
+				></progress>
+				<span><strong>{dihitung}</strong> dari {o.item.length} barang sudah dihitung</span>
+			</div>
+		{/if}
 	</div>
 
 	{#snippet tabel(errors: Record<string, string>)}
@@ -300,10 +331,11 @@
 							{@const salah = errors[`item[${n}].qtyFisik`]}
 							<tr>
 								<th scope="row">{i.barangNama}</th>
-								<td>{i.satuanDasar}</td>
-								<td>{tulisJumlah(i.qtyBuku)}</td>
-								<td>
+								<td data-label="Satuan">{i.satuanDasar}</td>
+								<td data-label="Stok buku" class="angka">{tulisJumlah(i.qtyBuku)}</td>
+								<td data-label="Fisik">
 									{#if bisaIsi}
+										<span class="isi-fisik">
 										<input
 											aria-label="Fisik {i.barangNama}"
 											inputmode="decimal"
@@ -311,13 +343,23 @@
 											aria-invalid={salah ? 'true' : undefined}
 											aria-describedby={salah ? `salah-${n}` : undefined}
 										/>
+										<button
+											type="button"
+											class="samakan"
+											aria-label="Samakan {i.barangNama} dengan stok buku"
+											title="Samakan dengan stok buku"
+											onclick={() => samakan(i)}
+										>
+											= buku
+										</button>
+										</span>
 										{#if salah}<p id="salah-{n}" class="salah">{salah}</p>{/if}
 									{:else}
 										{i.qtyFisik === null ? 'Belum dihitung' : tulisJumlah(i.qtyFisik)}
 									{/if}
 								</td>
-								<td>
-									{selisih(i)}
+								<td data-label="Selisih">
+									<span class="lencana {NADA[hasilHitung(i)]}">{selisih(i) || 'Belum dihitung'}</span>
 									{#if bisaIsi && berlebih(i) && pilihanAsal(i).length}
 										{@const salahAsal = errors[`item[${n}].asalItemId`]}
 										<select
@@ -363,6 +405,11 @@
 	<p role="status">{tersimpan}</p>
 
 	{#if o.item.length}
+		<TabPilih
+			label="Saring selisih"
+			pilihan={pilihanHasil}
+			bind:nilai={() => saringHasil, (n) => ((saringHasil = n), (halamanItem = 1))}
+		/>
 		<div class="alat tak-cetak" role="search" aria-label="Saring hitung fisik">
 			<input
 				type="search"
@@ -370,44 +417,34 @@
 				placeholder="Cari barang"
 				bind:value={cariItem}
 				oninput={() => (halamanItem = 1)}
+				onkeydown={(e) => e.key === 'Enter' && e.preventDefault()}
 			/>
-			<select
-				aria-label="Saring selisih"
-				bind:value={saringHasil}
-				onchange={() => (halamanItem = 1)}
-			>
-				<option value="">Selisih: semua</option>
-				<option>Sesuai</option>
-				<option>Lebih</option>
-				<option>Kurang</option>
-				<option>Belum dihitung</option>
-			</select>
 			<div class="kanan"><MenuEkspor {lembar} mati={!cocok.length} /></div>
 		</div>
 	{/if}
 
 	{#if bisaIsi}
 		<div class="hitung">
-			<Formulir periksa={periksaFisik} onkirim={simpan} tombol="Simpan hasil hitung">
+			<Formulir periksa={periksaFisik} onkirim={simpan} tombol="Simpan hasil hitung" lengket>
 				{#snippet children(errors)}
 					{@render tabel(errors)}
 				{/snippet}
+				{#snippet kaki()}
+					<button
+						type="button"
+						aria-disabled={belumDisimpan}
+						aria-describedby={belumDisimpan ? 'perlu-simpan' : undefined}
+						onclick={() => {
+							if (!belumDisimpan) nomorBa = '';
+						}}
+					>
+						Sahkan opname
+					</button>
+					{#if belumDisimpan}
+						<span id="perlu-simpan">Simpan hasil hitung sebelum mengesahkan.</span>
+					{/if}
+				{/snippet}
 			</Formulir>
-			<div class="pengesahan">
-				{#if belumDisimpan}
-					<p id="perlu-simpan">Simpan hasil hitung sebelum mengesahkan.</p>
-				{/if}
-				<button
-					type="button"
-					aria-disabled={belumDisimpan}
-					aria-describedby={belumDisimpan ? 'perlu-simpan' : undefined}
-					onclick={() => {
-						if (!belumDisimpan) nomorBa = '';
-					}}
-				>
-					Sahkan opname
-				</button>
-			</div>
 		</div>
 	{:else}
 		{@render tabel({})}
@@ -422,7 +459,7 @@
 	{/if}
 {/if}
 
-<Dialog judul="Sahkan opname" terbuka={nomorBa !== null} ontutup={() => (nomorBa = null)}>
+<Dialog judul="Sahkan opname" terbuka={nomorBa !== null} ontutup={() => (nomorBa = null)} besar>
 	{#if nomorBa !== null}
 		<p>Setelah disahkan, opname tidak bisa diubah. Selisih dicatat sebagai koreksi stok.</p>
 		<Formulir
@@ -439,7 +476,7 @@
 						galat={errors.nomorBa}
 					/>
 					<Isian label="Tempat pemeriksaan" name="tempat" opsional bind:value={tempat} />
-					<fieldset>
+					<fieldset class="petugas">
 						<legend>Petugas kedua pada berita acara</legend>
 						<Isian label="Nama petugas" name="petugasNama" opsional bind:value={petugas.nama} />
 						<Isian label="NIP petugas" name="petugasNip" opsional bind:value={petugas.nip} />
@@ -496,8 +533,36 @@
 		margin-bottom: 0.75rem;
 	}
 
-	.alat > input,
-	.alat > select {
+	.kemajuan {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1rem;
+		margin-top: 1rem;
+	}
+
+	progress {
+		flex: 1 1 14rem;
+		height: 0.625rem;
+		accent-color: var(--utama);
+	}
+
+	.isi-fisik {
+		display: inline-flex;
+		gap: 0.375rem;
+	}
+
+	.samakan {
+		white-space: nowrap;
+	}
+
+	.petugas {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+		column-gap: 1rem;
+	}
+
+	.alat > input {
 		flex: 0 1 16rem;
 		min-width: 0;
 	}
@@ -574,25 +639,63 @@
 		color: var(--bahaya);
 	}
 
-	.pengesahan {
-		margin-top: 1.5rem;
-		text-align: right;
+	.angka {
+		font-variant-numeric: tabular-nums;
 	}
 
-	/* Di ponsel, kolom Fisik harus terlihat utuh saat menghitung di gudang. */
+	/* Di ponsel tiap barang menjadi satu kartu, supaya kolom Fisik terlihat utuh saat di gudang. */
 	@media (max-width: 40rem) {
-		.alat > input,
-		.alat > select {
+		.alat > input {
 			flex-basis: 100%;
+		}
+
+		thead {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
+
+		table,
+		tbody,
+		tr,
+		tbody th,
+		td {
+			display: block;
+			width: 100%;
+		}
+
+		tr {
+			padding: 0.5rem 0;
+			border-bottom: 1px solid var(--garis-kuat);
+		}
+
+		tbody th {
+			font-weight: 600;
 		}
 
 		th,
 		td {
-			padding: 0.5rem 0.375rem;
+			padding: 0.25rem 0.75rem;
+			border: 0;
+		}
+
+		td::before {
+			content: attr(data-label);
+			display: block;
+			font-size: 0.75rem;
+			color: var(--teks-redup);
+		}
+
+		.isi-fisik {
+			display: flex;
 		}
 
 		td input {
-			width: 5rem;
+			flex: 1;
+			width: auto;
+			min-width: 0;
 		}
 	}
 </style>

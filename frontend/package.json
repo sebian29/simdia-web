@@ -40,6 +40,7 @@
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
     "openapi-fetch": "^0.17.0",
+    "read-excel-file": "^9.3.27",
     "write-excel-file": "^4.1.13"
   }
 }

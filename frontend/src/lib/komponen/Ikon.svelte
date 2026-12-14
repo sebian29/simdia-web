@@ -3,6 +3,7 @@
 	const JALUR = {
 		tutupBuku: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 017 0v3M12 14v3',
 		pengaturan: 'M12 15a3 3 0 100-6 3 3 0 000 6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1',
+		data: 'M8 4v12M8 4L4.5 7.5M8 4l3.5 3.5M16 20V8M16 20l-3.5-3.5M16 20l3.5-3.5',
 		beranda: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',
 		transaksi: 'M4 8h14l-4-4M20 16H6l4 4',
 		opname: 'M9 4h6v3H9zM9 5.5H5V21h14V5.5h-4M8.5 14l2.5 2.5 4.5-5',

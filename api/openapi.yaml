@@ -158,6 +158,7 @@ tags:
   - name: audit
   - name: identitas
   - name: tutup-buku
+  - name: pekerjaan
 
 paths:
   /api/auth/csrf:
@@ -1345,6 +1346,11 @@ paths:
           in: query
           required: false
           schema: { $ref: '#/components/schemas/Id' }
+        - name: tingkat
+          in: query
+          required: false
+          description: Hanya untuk `rekapitulasi`; baris per urusan, bidang, OPD, atau sub satuan kerja.
+          schema: { $ref: '#/components/schemas/TingkatRekap' }
         - name: dari
           in: query
           required: true
@@ -1606,6 +1612,108 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TutupBuku' }
         '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '404': { $ref: '#/components/responses/Galat404' }
+        '409': { $ref: '#/components/responses/Galat409' }
+
+  /api/urusan:
+    get:
+      tags: [unit]
+      operationId: daftarUrusan
+      summary: Nomenklatur urusan beserta bidangnya
+      x-hak: ['unit:baca']
+      responses:
+        '200':
+          description: Urutan kode
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Urusan' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+
+  /api/pekerjaan:
+    get:
+      tags: [pekerjaan]
+      operationId: daftarPekerjaan
+      summary: Proses ekspor dan impor milik pemanggil, terbaru dulu
+      x-hak: ['barang:baca', 'unit:baca']
+      responses:
+        '200':
+          description: Daftar proses
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Pekerjaan' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+    post:
+      tags: [pekerjaan]
+      operationId: buatPekerjaan
+      summary: Memulai ekspor atau impor di latar belakang
+      description: |
+        Balasan 202 segera; kemajuan dibaca dari `GET /api/pekerjaan`. `baris` wajib untuk impor dan diambil
+        dari lembar Excel tanpa baris judul. Impor memerlukan `barang:kelola` (barang) atau `unit:kelola` di
+        unit puncak (unit). Baris yang gagal dicatat dengan alasannya; baris lain tetap disimpan.
+        Satu proses impor per pengguna pada satu waktu (409 `STATUS_TIDAK_SESUAI`).
+      x-hak: ['barang:baca', 'barang:kelola', 'unit:baca', 'unit:kelola']
+      security:
+        - sesi: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PekerjaanInput' }
+      responses:
+        '202':
+          description: Diterima
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pekerjaan' }
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '409': { $ref: '#/components/responses/Galat409' }
+
+  /api/pekerjaan/{id}/hasil:
+    get:
+      tags: [pekerjaan]
+      operationId: hasilPekerjaan
+      summary: Isi berkas hasil ekspor yang sudah selesai
+      x-hak: ['barang:baca', 'unit:baca']
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: Judul kolom dan baris
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HasilEkspor' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '404': { $ref: '#/components/responses/Galat404' }
+
+  /api/pekerjaan/{id}/batalkan:
+    post:
+      tags: [pekerjaan]
+      operationId: batalkanPekerjaan
+      summary: Menghentikan proses yang masih berjalan; baris yang sudah disimpan tetap ada
+      x-hak: ['barang:baca', 'unit:baca']
+      security:
+        - sesi: []
+          csrf: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { $ref: '#/components/schemas/Id' } }
+      responses:
+        '200':
+          description: Dibatalkan
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pekerjaan' }
         '401': { $ref: '#/components/responses/Galat401' }
         '403': { $ref: '#/components/responses/Galat403' }
         '404': { $ref: '#/components/responses/Galat404' }
@@ -1908,6 +2016,7 @@ components:
         jenis: { $ref: '#/components/schemas/JenisUnit' }
         kodeLokasi: { type: string }
         nama: { type: string }
+        bidangKode: { type: [string, 'null'], description: 'Bidang urusan OPD; turunannya mengikuti induk' }
         punyaGudang: { type: boolean }
         pejabat:
           type: array
@@ -1921,6 +2030,7 @@ components:
         jenis: { $ref: '#/components/schemas/JenisUnit' }
         kodeLokasi: { type: string, minLength: 1 }
         nama: { type: string, minLength: 1 }
+        bidangKode: { type: [string, 'null'], description: 'Bidang urusan OPD; turunannya mengikuti induk' }
         punyaGudang: { type: boolean }
         pejabat:
           type: array
@@ -1933,6 +2043,7 @@ components:
         jenis: { $ref: '#/components/schemas/JenisUnit' }
         kodeLokasi: { type: string, minLength: 1 }
         nama: { type: string, minLength: 1 }
+        bidangKode: { type: [string, 'null'], description: 'Bidang urusan OPD; turunannya mengikuti induk' }
         punyaGudang: { type: boolean }
         pejabat:
           type: array
@@ -2313,9 +2424,80 @@ components:
         semester: { $ref: '#/components/schemas/Semester' }
         alasan: { type: string, minLength: 1 }
 
+    Urusan:
+      type: object
+      required: [kode, nama, bidang]
+      properties:
+        kode: { type: string }
+        nama: { type: string }
+        bidang:
+          type: array
+          items:
+            type: object
+            required: [kode, nama]
+            properties:
+              kode: { type: string, description: 'Kode urusan dan bidang, misalnya 1.02' }
+              nama: { type: string }
+    TingkatRekap:
+      type: string
+      enum: [urusan, bidang, opd, sub]
+    JenisPekerjaan:
+      type: string
+      enum: [EKSPOR_BARANG, IMPOR_BARANG, EKSPOR_UNIT, IMPOR_UNIT]
+    PekerjaanInput:
+      type: object
+      required: [jenis]
+      properties:
+        jenis: { $ref: '#/components/schemas/JenisPekerjaan' }
+        namaBerkas: { type: string }
+        baris:
+          type: array
+          maxItems: 20000
+          items:
+            type: array
+            items: { type: string }
+    Pekerjaan:
+      type: object
+      required: [id, jenis, status, namaBerkas, total, diproses, baru, diubah, gagal, galat, pesan, dibuat, selesai]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        jenis: { $ref: '#/components/schemas/JenisPekerjaan' }
+        status:
+          type: string
+          enum: [BERJALAN, SELESAI, GAGAL, DIBATALKAN]
+        namaBerkas: { type: string }
+        total: { type: integer }
+        diproses: { type: integer }
+        baru: { type: integer }
+        diubah: { type: integer }
+        gagal: { type: integer }
+        galat:
+          type: array
+          description: Paling banyak 100 baris gagal pertama
+          items:
+            type: object
+            required: [baris, pesan]
+            properties:
+              baris: { type: integer, description: Nomor baris pada lembar, mulai 1 }
+              pesan: { type: string }
+        pesan: { type: string, description: Alasan bila seluruh proses gagal; kosong bila tidak }
+        dibuat: { type: string, format: date-time }
+        selesai: { type: [string, 'null'], format: date-time }
+    HasilEkspor:
+      type: object
+      required: [kolom, baris]
+      properties:
+        kolom:
+          type: array
+          items: { type: string }
+        baris:
+          type: array
+          items:
+            type: array
+            items: { type: string }
     JenisLaporan:
       type: string
-      enum: [penerimaan, pengeluaran, penyaluran, kartu-barang, rusak-usang, daftar-rusak, persediaan, mutasi, berita-acara-opname]
+      enum: [penerimaan, pengeluaran, penyaluran, kartu-barang, rusak-usang, daftar-rusak, persediaan, mutasi, rekapitulasi, berita-acara-opname]
     KolomLaporan:
       type: object
       required: [judul, jenis]

@@ -40,7 +40,8 @@ async function catat(
 	await page.getByLabel('Nomor dokumen').fill(nomor);
 	if (jenis === 'Penyaluran') await page.getByLabel('Penerima').fill('Bidang Umum');
 	const baris = page.getByRole('group', { name: 'Baris 1' });
-	await baris.getByLabel('Barang', { exact: true }).selectOption({ label: 'Pulpen' });
+	await baris.getByRole('combobox', { name: 'Barang' }).fill('Pulpen');
+	await baris.getByRole('option', { name: 'Pulpen', exact: true }).click();
 	await baris.getByLabel('Satuan', { exact: true }).selectOption('pcs');
 	await baris.getByLabel('Jumlah', { exact: true }).fill(qty);
 	if (harga) await baris.getByLabel('Harga satuan').fill(harga);
@@ -57,7 +58,7 @@ async function beli(page: Page, nomor: string, tanggal: string, qty: string, har
 async function opname(page: Page, fisik: string, nomorBa: string, asal?: RegExp) {
 	await menu(page, 'Stock opname');
 	await judul(page, 'Stock opname');
-	await page.getByLabel('Unit kerja').selectOption({ label: 'Dinas Contoh A' });
+	await page.getByLabel('Unit kerja', { exact: true }).selectOption({ label: 'Dinas Contoh A' });
 	await page.getByLabel('Tahun').fill('2026');
 	await page.getByLabel('Semester', { exact: true }).selectOption({ label: 'Semester I' });
 	await page.getByLabel('Tanggal opname').fill('2026-06-30');
@@ -93,7 +94,7 @@ async function bukaLaporan(page: Page, nama: string, periode = 'Semester I') {
 	await menu(page, 'Laporan');
 	await page.getByRole('main').getByRole('link', { name: nama, exact: true }).click();
 	await judul(page, nama);
-	await page.getByLabel('Unit kerja').selectOption({ label: 'Dinas Contoh A' });
+	await page.getByLabel('Unit kerja', { exact: true }).selectOption({ label: 'Dinas Contoh A' });
 	await page.getByLabel('Tahun', { exact: true }).selectOption('2026');
 	await page.getByLabel(periode, { exact: true }).check();
 }
@@ -193,6 +194,15 @@ test('laporan persediaan menampilkan total yang seimbang, kepala, dan tanda tang
 	expect(tambah).toBeGreaterThan(0);
 	expect(kurang).toBeGreaterThan(0);
 	expect(awal + tambah).toBe(kurang + akhir);
+
+	await bukaLaporan(page, 'Rekapitulasi Persediaan per Unit Kerja');
+	const rekap = page.getByRole('table', { name: 'Rekapitulasi Persediaan per Unit Kerja' });
+	for (const tingkat of ['Urusan', 'Bidang']) {
+		await page.getByLabel('Tingkat rekap').selectOption({ label: tingkat });
+		await expect(page.getByRole('article')).toContainText(`PER ${tingkat.toUpperCase()}`);
+		const jumlah = await rekap.locator('tfoot tr > *').allTextContents();
+		expect(sen(jumlah.at(-1)!)).toBe(akhir);
+	}
 
 	await bukaLaporan(page, 'Laporan Persediaan');
 	const tabel = page.getByRole('table', { name: 'Laporan Persediaan', exact: true });

@@ -12,6 +12,8 @@
 	import Ikon from '#lib/komponen/Ikon.svelte';
 	import TombolTema from '#lib/komponen/TombolTema.svelte';
 	import MenuPengguna from '#lib/komponen/MenuPengguna.svelte';
+	import PenandaProses from '#lib/komponen/PenandaProses.svelte';
+	import { pekerjaan } from '#lib/pekerjaan.svelte.ts';
 	import { tema } from '#lib/tema.svelte.ts';
 	import { hakHalaman, menuUntuk } from '#lib/menu.ts';
 	import { judulPeran } from '#lib/peran.ts';
@@ -54,6 +56,11 @@
 	$effect(() => {
 		const preferensi = sesi.saya?.preferensi;
 		if (preferensi) untrack(() => tema.pakai(preferensi));
+	});
+
+	// Proses yang masih berjalan sejak sebelum halaman ini dibuka ikut dipantau.
+	$effect(() => {
+		if (boleh && sesi.punya('barang:baca')) untrack(() => void pekerjaan.muat());
 	});
 
 	// Juga berjalan bila sesi habis di tengah pemakaian.
@@ -135,6 +142,7 @@
 				{#if tawarkanCatat}
 					<a class="tombol utama" href={ke('/transaksi/baru')}><Ikon nama="tambah" /> <span>Dokumen baru</span></a>
 				{/if}
+				<PenandaProses />
 				<TombolTema />
 				<MenuPengguna onkeluar={keluarAkun} />
 			</div>

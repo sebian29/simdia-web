@@ -18,8 +18,10 @@
 	import {
 		INFO_LAPORAN,
 		JUDUL_LAPORAN,
+		NAMA_TINGKAT,
 		nilaiSel,
-		type JenisLaporan
+		type JenisLaporan,
+		type TingkatRekap
 	} from '#lib/laporan.ts';
 	import { NAMA_SEMESTER, rentangSemester, semesterDari } from '#lib/periode.ts';
 	import { potong } from '#lib/tabel.ts';
@@ -40,6 +42,7 @@
 	let isi = $state({
 		unitId: '',
 		barangId: '',
+		tingkat: 'opd',
 		tahun: String(sekarang.tahun),
 		periode: String(sekarang.semester),
 		dari: `${sekarang.tahun}-01-01`,
@@ -97,7 +100,14 @@
 		if (!judul || !isi.unitId || (kartu && !isi.barangId)) return null;
 		const { dari, sampai } = rentang();
 		if (!dari || !sampai) return null;
-		return { jenis, unitId: isi.unitId, barangId: kartu ? isi.barangId : undefined, dari, sampai };
+		return {
+			jenis,
+			unitId: isi.unitId,
+			barangId: kartu ? isi.barangId : undefined,
+			tingkat: jenis === 'rekapitulasi' ? (isi.tingkat as TingkatRekap) : undefined,
+			dari,
+			sampai
+		};
 	});
 
 	let urutan = 0;
@@ -231,6 +241,13 @@
 		<Isian label="Unit kerja" name="unitId" bind:value={isi.unitId}>
 			{#each unit as u (u.id)}<option value={u.id}>{u.nama}</option>{/each}
 		</Isian>
+		{#if jenis === 'rekapitulasi'}
+			<Isian label="Tingkat rekap" name="tingkat" bind:value={isi.tingkat}>
+				{#each Object.entries(NAMA_TINGKAT) as [nilai, label] (nilai)}
+					<option value={nilai}>{label}</option>
+				{/each}
+			</Isian>
+		{/if}
 		{#if kartu}
 			<Isian label="Barang" name="barangId" bind:value={isi.barangId}>
 				<option value="">Pilih barang</option>

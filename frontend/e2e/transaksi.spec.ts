@@ -26,7 +26,8 @@ async function isiBaris(
 	{ nomor = 1, barang = 'Pulpen', satuan = 'pcs', qty = '1', harga = '' } = {}
 ) {
 	const grup = baris(page, nomor);
-	await grup.getByLabel('Barang', { exact: true }).selectOption({ label: barang });
+	await grup.getByRole('combobox', { name: 'Barang' }).fill(barang);
+	await grup.getByRole('option', { name: barang, exact: true }).click();
 	await grup.getByLabel('Satuan', { exact: true }).selectOption(satuan);
 	await grup.getByLabel('Jumlah', { exact: true }).fill(qty);
 	if (harga) await grup.getByLabel('Harga satuan').fill(harga);
@@ -292,6 +293,9 @@ test('form pengeluaran menampilkan sisa stok barang yang dipilih', async ({ page
 	await baris(page).getByLabel('Jumlah', { exact: true }).fill('12');
 	await expect(stok).toContainText('Melebihi sisa stok, kurang 2 pcs');
 
-	await baris(page).getByLabel('Barang', { exact: true }).selectOption({ index: 0 });
-	await expect(baris(page).getByTestId('stok')).toHaveCount(0);
+	// Memilih barang lain yang belum punya stok.
+	const grup = baris(page);
+	await grup.getByRole('combobox', { name: 'Barang' }).fill('Kertas');
+	await grup.getByRole('option', { name: /Kertas/ }).click();
+	await expect(baris(page).getByTestId('stok')).toContainText('Sisa stok 0 rim');
 });

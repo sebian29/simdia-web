@@ -1,3 +1,4 @@
+import { pekerjaan } from './pekerjaan.ts';
 import { audit } from './audit.ts';
 import { auth } from './auth.ts';
 import { barang } from './barang.ts';
@@ -26,5 +27,6 @@ export const handlers = [
 	...laporan,
 	...audit,
 	...identitas,
-	...tutupBuku
+	...tutupBuku,
+	...pekerjaan
 ];
