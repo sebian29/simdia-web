@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { identitas } from '#lib/identitas.svelte.ts';
 	import { ke } from '#lib/alamat.ts';
 	import type { Component } from 'svelte';
 	import { onMount } from 'svelte';
@@ -47,7 +48,7 @@
 	}
 </script>
 
-<svelte:head><title>Masuk - SIMDIA</title></svelte:head>
+<svelte:head><title>Masuk - {identitas.nama}</title></svelte:head>
 
 <h1>Masuk</h1>
 

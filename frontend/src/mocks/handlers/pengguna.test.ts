@@ -272,7 +272,7 @@ describe('peran', () => {
 	test('hak memuat seluruh hak', async () => {
 		sebagai('p-admin');
 
-		await expect(ambil(api.GET('/api/hak'))).resolves.toHaveLength(18);
+		await expect(ambil(api.GET('/api/hak'))).resolves.toHaveLength(23);
 	});
 
 	test('buat dan ubah, kode ganda ditolak, kode baru ikut di pengguna', async () => {

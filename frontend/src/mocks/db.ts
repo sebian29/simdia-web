@@ -13,6 +13,13 @@ export type AkunMock = Skema['Pengguna'] & {
 	preferensi?: Skema['Preferensi'];
 };
 
+/** Potret saldo disimpan bersama pengajuan; `tindakan` dihitung per pemanggil saat dibaca. */
+export type TutupBukuMock = Omit<Skema['TutupBuku'], 'tindakan' | 'unitNama'> & {
+	saldo: Skema['SaldoTutupBuku'][];
+	/** Akun yang mengajukan; ia tidak boleh menyetujui atau mengesahkan. */
+	pengajuId: string;
+};
+
 export interface DataMock {
 	unit: Skema['Unit'][];
 	pengguna: AkunMock[];
@@ -27,12 +34,14 @@ export interface DataMock {
 	idempoten?: Record<string, string>;
 	opname: Skema['Opname'][];
 	periode: Skema['Periode'][];
+	tutupBuku: TutupBukuMock[];
+	identitas: Skema['Identitas'];
 	audit: Skema['Audit'][];
 	sesiPenggunaId: string | null;
 	tokenReset: { token: string; penggunaId: string; berlakuSampai: number }[];
 }
 
-const KUNCI = 'simdia.mock.v4';
+const KUNCI = 'simdia.mock.v5';
 export const PASSWORD_CONTOH = 'Contoh-sandi-123';
 
 const nip = (n: number) => String(n).padStart(18, '0');
@@ -56,9 +65,15 @@ function unitContoh(): Skema['Unit'][] {
 			{
 				jabatan: jenis === 'PENGELOLA' ? 'Pengelola Barang' : 'Pengguna Barang',
 				nama: `Pejabat Contoh ${nomor}`,
-				nip: nip(100 + nomor)
+				nip: nip(100 + nomor),
+					pangkat: 'Pembina (IV/a)'
 			},
-			{ jabatan: 'Pengurus Barang', nama: `Pengurus Contoh ${nomor}`, nip: nip(200 + nomor) }
+			{
+					jabatan: 'Pengurus Barang',
+					nama: `Pengurus Contoh ${nomor}`,
+					nip: nip(200 + nomor),
+					pangkat: 'Penata (III/c)'
+				}
 		],
 		aktif: true
 	});
@@ -81,7 +96,8 @@ function peranContoh(): Skema['Peran'][] {
 		'transaksi:baca',
 		'opname:baca',
 		'laporan:baca',
-		'audit:baca'
+		'audit:baca',
+		'tutupbuku:baca'
 	];
 	const pengurusUnit: Skema['Hak'][] = [
 		'unit:baca',
@@ -94,7 +110,9 @@ function peranContoh(): Skema['Peran'][] {
 		'opname:baca',
 		'opname:kelola',
 		'laporan:baca',
-		'laporan:ekspor'
+		'laporan:ekspor',
+		'tutupbuku:baca',
+		'tutupbuku:ajukan'
 	];
 	const peran = (kode: string, nama: string, hak: Skema['Hak'][]): Skema['Peran'] => ({
 		id: `r-${kode.toLowerCase()}`,
@@ -114,12 +132,14 @@ function peranContoh(): Skema['Peran'][] {
 			'kodefikasi:kelola',
 			'barang:baca',
 			'barang:kelola',
-			'audit:baca'
+			'audit:baca',
+			'pengaturan:kelola'
 		]),
 		peran('PENGURUS_PENGELOLA', 'Pengurus Barang Pengelola', [
 			...semuaBaca,
 			'periode:kelola',
-			'laporan:ekspor'
+			'laporan:ekspor',
+			'tutupbuku:sahkan'
 		]),
 		peran('PENGURUS_PENGGUNA', 'Pengurus Barang Pengguna', pengurusUnit),
 		peran('PENGURUS_PEMBANTU', 'Pengurus Barang Pembantu', pengurusUnit),
@@ -129,7 +149,9 @@ function peranContoh(): Skema['Peran'][] {
 			'transaksi:baca',
 			'opname:baca',
 			'laporan:baca',
-			'laporan:ekspor'
+			'laporan:ekspor',
+			'tutupbuku:baca',
+			'tutupbuku:setujui'
 		]),
 		peran('AUDITOR', 'Auditor', [...semuaBaca, 'laporan:ekspor'])
 	];
@@ -234,6 +256,18 @@ const NAMA_SATUAN = [
 const satuanContoh = (): Skema['SatuanBarang'][] =>
 	NAMA_SATUAN.map((nama) => ({ id: `s-${nama}`, nama, aktif: true }));
 
+export const identitasBawaan = (): Skema['Identitas'] => ({
+	namaAplikasi: 'SIMDIA',
+	keterangan:
+		'Sistem informasi persediaan barang pakai habis: penerimaan, pengeluaran, stock opname, tutup buku, dan laporan menurut Permendagri 47/2021.',
+	provinsi: 'Provinsi Contoh',
+	kabupatenKota: 'Kabupaten Contoh',
+	tempat: 'Kota Contoh',
+	logoSitus: null,
+	logoLaporan: null,
+	latarMasuk: null
+});
+
 function contoh(): DataMock {
 	const unit = unitContoh();
 	return {
@@ -246,6 +280,8 @@ function contoh(): DataMock {
 		transaksi: [],
 		opname: [],
 		periode: [],
+		tutupBuku: [],
+		identitas: identitasBawaan(),
 		audit: [],
 		sesiPenggunaId: null,
 		tokenReset: []
@@ -256,7 +292,7 @@ function contoh(): DataMock {
 const penyimpanan = () => (typeof window === 'undefined' ? undefined : window.localStorage);
 
 /** Data contoh besar tidak muat di localStorage; yang disimpan hanya dokumen yang berbeda. */
-const KUNCI_BESAR = 'simdia.mock.besar.v1';
+const KUNCI_BESAR = 'simdia.mock.besar.v2';
 type Simpanan = { acuan: string; data: DataMock; ubahan: DataMock['transaksi'] };
 
 let besar = false;

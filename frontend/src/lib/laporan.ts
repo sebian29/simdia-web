@@ -9,19 +9,21 @@ export const JUDUL_LAPORAN: Record<JenisLaporan, string> = {
 	pengeluaran: 'Buku Pengeluaran Persediaan',
 	penyaluran: 'Buku Penyaluran Persediaan',
 	'kartu-barang': 'Kartu Barang Persediaan',
-	'rusak-usang': 'Daftar Persediaan Rusak Berat atau Usang',
+	'rusak-usang': 'Laporan Persediaan Rusak Berat atau Usang',
+	'daftar-rusak': 'Daftar BMD Persediaan Rusak Berat atau Usang',
 	persediaan: 'Laporan Persediaan',
+	mutasi: 'Laporan Persediaan Mutasi Tambah dan Kurang',
 	'berita-acara-opname': 'Berita Acara Stock Opname'
 };
 
-export const uangKolom = (judul: string) => judul.endsWith('(Rp)');
-export const jumlahKolom = (judul: string) => /jumlah/i.test(judul);
+type JenisKolom = components['schemas']['KolomLaporan']['jenis'];
 
-/** Isi sel untuk layar dan cetak: angka diberi pemisah ribuan menurut judul kolomnya. */
-export function tulisSel(judul: string, isi: string): string {
-	if (!/^-?\d+\.\d{2}$/.test(isi)) return isi;
-	if (uangKolom(judul)) return rupiah(isi).replace('Rp', '');
-	return jumlahKolom(judul) ? tulisJumlah(isi) : isi;
+const angka = (jenis: JenisKolom, isi: string) => jenis !== 'teks' && /^-?\d+\.\d{2}$/.test(isi);
+
+/** Isi sel untuk layar dan cetak: angka diberi pemisah ribuan menurut jenis kolomnya. */
+export function tulisSel(jenis: JenisKolom, isi: string): string {
+	if (!angka(jenis, isi)) return isi;
+	return jenis === 'uang' ? rupiah(isi).replace('Rp', '') : tulisJumlah(isi);
 }
 
 type InfoLaporan = { singkat: string; uraian: string; grup: string };
@@ -45,7 +47,12 @@ export const INFO_LAPORAN: Record<JenisLaporan, InfoLaporan> = {
 	persediaan: {
 		grup: 'Posisi persediaan',
 		singkat: 'Persediaan',
-		uraian: 'Saldo awal, masuk, keluar, dan saldo akhir per barang.'
+		uraian: 'Saldo akhir periode per spesifikasi barang dan harga satuan (IV.I.10).'
+	},
+	mutasi: {
+		grup: 'Posisi persediaan',
+		singkat: 'Mutasi',
+		uraian: 'Saldo awal, mutasi tambah dan kurang, serta saldo akhir per objek (IV.L.1.1).'
 	},
 	'kartu-barang': {
 		grup: 'Posisi persediaan',
@@ -55,7 +62,12 @@ export const INFO_LAPORAN: Record<JenisLaporan, InfoLaporan> = {
 	'rusak-usang': {
 		grup: 'Posisi persediaan',
 		singkat: 'Rusak atau usang',
-		uraian: 'Persediaan yang tidak lagi bisa dipakai.'
+		uraian: 'Laporan semester persediaan yang tidak lagi bisa dipakai (IV.I.2).'
+	},
+	'daftar-rusak': {
+		grup: 'Posisi persediaan',
+		singkat: 'Daftar BMD rusak',
+		uraian: 'Daftar BMD persediaan rusak berat atau usang dengan subtotal kode barang (II.O).'
 	},
 	'berita-acara-opname': {
 		grup: 'Stock opname',
@@ -65,5 +77,5 @@ export const INFO_LAPORAN: Record<JenisLaporan, InfoLaporan> = {
 };
 
 /** Angka API menjadi number untuk ekspor; teks lain dibiarkan. */
-export const nilaiSel = (judul: string, isi: string): string | number =>
-	(uangKolom(judul) || jumlahKolom(judul)) && /^-?\d+\.\d{2}$/.test(isi) ? Number(isi) : isi;
+export const nilaiSel = (jenis: JenisKolom, isi: string): string | number =>
+	angka(jenis, isi) ? Number(isi) : isi;

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { identitas } from '#lib/identitas.svelte.ts';
 	import { ke } from '#lib/alamat.ts';
 	import Ikon from '#lib/komponen/Ikon.svelte';
 	import { INFO_LAPORAN, JUDUL_LAPORAN, type JenisLaporan } from '#lib/laporan.ts';
@@ -8,7 +9,7 @@
 	const grup = [...new Set(semua.map((j) => INFO_LAPORAN[j].grup))];
 </script>
 
-<svelte:head><title>Laporan - SIMDIA</title></svelte:head>
+<svelte:head><title>Laporan - {identitas.nama}</title></svelte:head>
 
 <KepalaHalaman judul="Laporan" uraian="Pilih laporan. Unit dan periode diatur di halaman berikutnya." />
 

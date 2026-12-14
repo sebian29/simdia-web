@@ -11,6 +11,7 @@ test('tiap hak membuka menunya, dalam urutan menu', () => {
 		['/transaksi', 'transaksi:baca'],
 		['/opname', 'opname:baca'],
 		['/laporan', 'laporan:baca'],
+		['/tutup-buku', 'tutupbuku:baca'],
 		['/barang', 'barang:baca'],
 		['/kodefikasi', 'kodefikasi:baca'],
 		['/satuan', 'barang:baca'],
@@ -18,7 +19,8 @@ test('tiap hak membuka menunya, dalam urutan menu', () => {
 		['/pengguna', 'pengguna:baca'],
 		['/peran', 'peran:kelola'],
 		['/audit', 'audit:baca'],
-		['/periode', 'periode:kelola']
+		['/periode', 'periode:kelola'],
+		['/pengaturan', 'pengaturan:kelola']
 	];
 	const semuaHakTerbalik = [...new Set(pasangan.map(([, hak]) => hak))].reverse();
 

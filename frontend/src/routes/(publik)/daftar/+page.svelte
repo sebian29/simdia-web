@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { identitas } from '#lib/identitas.svelte.ts';
 	import { ke } from '#lib/alamat.ts';
 	import { onMount } from 'svelte';
 	import { ambil, api, GalatApi } from '#lib/api/client.ts';
@@ -29,7 +30,7 @@
 	}
 </script>
 
-<svelte:head><title>Daftar - SIMDIA</title></svelte:head>
+<svelte:head><title>Daftar - {identitas.nama}</title></svelte:head>
 
 <h1>Daftar akun</h1>
 

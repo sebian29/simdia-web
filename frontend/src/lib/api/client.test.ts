@@ -140,7 +140,9 @@ test('mock: sesi aktif membalas pengguna beserta haknya', async () => {
 			'transaksi:baca',
 			'opname:baca',
 			'laporan:baca',
-			'laporan:ekspor'
+			'laporan:ekspor',
+			'tutupbuku:baca',
+			'tutupbuku:setujui'
 		]
 	});
 });

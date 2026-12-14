@@ -13,6 +13,15 @@ PUBLIC_MOCK=1 npm run dev
 
 Akun demo tampil di halaman masuk. Semua data contoh fiktif.
 
+## Pengaturan dan tutup buku
+
+- **Pengaturan** (akun admin): nama aplikasi, penjelasan, wilayah, logo situs, logo laporan, dan
+  gambar latar halaman masuk. Logo laporan masuk ke layar, cetakan, dan PDF, tidak ke Excel.
+- **Tutup buku**: Pengurus Barang unit mengajukan, Pengguna Barang menyetujui, Pengurus Barang
+  Pengelola mengesahkan. Syaratnya kedua semester tahun itu sudah ditutup. Di data demo, Dinas
+  Contoh A bisa langsung mencoba untuk tahun lalu.
+- Susunan kolom laporan mengikuti `docs/lampiran-47-2021-laporan.md`.
+
 ## Demo di GitHub Pages
 
 Setiap push ke `main` menjalankan `.github/workflows/pages.yml`: periksa tipe, tes unit, build

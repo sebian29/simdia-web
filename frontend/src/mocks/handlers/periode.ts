@@ -9,6 +9,7 @@ import { halamanDari, periksaHak, tidakBerhak, unitDiizinkan } from './akses.ts'
 import { catat } from './audit.ts';
 import { badan, galat, tidakSah } from './galat.ts';
 import { opnameUsang } from './opname.ts';
+import { bukuTerkunci } from './tutupBuku.ts';
 
 type Skema = components['schemas'];
 type Periode = Skema['Periode'];
@@ -135,6 +136,13 @@ export const periode = [
 		const lama = periodeUnit(unitId, tahun, semester);
 		if (lama?.status !== 'TERTUTUP') {
 			return galat(409, 'STATUS_TIDAK_SESUAI', 'Semester ini tidak sedang ditutup');
+		}
+		if (bukuTerkunci(unitId, tahun)) {
+			return galat(
+				409,
+				'STATUS_TIDAK_SESUAI',
+				`Tutup buku ${tahun} sudah diajukan atau disahkan; semesternya tidak bisa dibuka`
+			);
 		}
 		const sebelum = { ...lama };
 		const baru: Periode = { unitId, tahun, semester, status: 'TERBUKA', ditutupPada: null };

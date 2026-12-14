@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { identitas } from '#lib/identitas.svelte.ts';
 	import { ke } from '#lib/alamat.ts';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -55,7 +56,11 @@
 		penerima: '',
 		nomorDokumen: '',
 		sumber: '',
-		keterangan: ''
+		keterangan: '',
+		namaDokumen: '',
+		sppbNomor: '',
+		sppbTanggal: '',
+		statusPenggunaan: ''
 	});
 	let baris = $state<IsianBaris[]>([barisBaru()]);
 	let biaya = $state<IsianBiaya>({
@@ -295,6 +300,17 @@
 		return errors;
 	}
 
+	/** Isian yang hanya dicetak pada laporan; yang kosong atau tidak relevan tidak dikirim. */
+	function tambahanLaporan() {
+		const { namaDokumen, sppbNomor, sppbTanggal, statusPenggunaan } = kepala;
+		const isi = {
+			namaDokumen,
+			...(jenis === 'PENYALURAN' && { sppbNomor, sppbTanggal }),
+			...(jenis === 'RUSAK_USANG' && { statusPenggunaan })
+		};
+		return Object.fromEntries(Object.entries(isi).filter(([, nilai]) => nilai));
+	}
+
 	function susun(): Skema['TransaksiInput'] {
 		const { tanggal, unitId, unitTujuanId, penerima, nomorDokumen, sumber, keterangan } = kepala;
 		return {
@@ -306,6 +322,7 @@
 			...(keterangan ? { keterangan } : {}),
 			...(pakaiTujuan && unitTujuanId ? { unitTujuanId } : {}),
 			...(jenis === 'PENYALURAN' && penerima ? { penerima } : {}),
+			...tambahanLaporan(),
 			item: baris.map((b) => {
 				const asal = koreksi ? b.asalItemId : '';
 				return {
@@ -340,7 +357,7 @@
 	}
 </script>
 
-<svelte:head><title>Transaksi baru - SIMDIA</title></svelte:head>
+<svelte:head><title>Transaksi baru - {identitas.nama}</title></svelte:head>
 
 <KepalaHalaman judul="Transaksi baru" induk={{ href: '/transaksi', label: 'Daftar transaksi' }} />
 
@@ -403,11 +420,43 @@
 						<Isian
 							label="Nomor dokumen"
 							name="nomorDokumen"
+							petunjuk={jenis === 'PENYALURAN'
+								? 'Nomor berita acara serah terima (BAST)'
+								: jenis === 'RUSAK_USANG'
+									? 'Nomor berita acara perubahan fisik'
+									: undefined}
 							bind:value={kepala.nomorDokumen}
 							galat={errors.nomorDokumen}
 						/>
 						{#if masuk}
 							<Isian label="Sumber (toko atau pemberi)" name="sumber" opsional bind:value={kepala.sumber} />
+						{/if}
+						<Isian
+							label="Nama dokumen"
+							name="namaDokumen"
+							opsional
+							petunjuk="Misalnya Kuitansi, Faktur, atau BAST"
+							bind:value={kepala.namaDokumen}
+						/>
+						{#if jenis === 'PENYALURAN'}
+							<Isian label="Nomor SPPB" name="sppbNomor" opsional bind:value={kepala.sppbNomor} />
+							<Isian
+								label="Tanggal SPPB"
+								name="sppbTanggal"
+								type="date"
+								opsional
+								max={hariIni()}
+								bind:value={kepala.sppbTanggal}
+								galat={errors.sppbTanggal}
+							/>
+						{/if}
+						{#if jenis === 'RUSAK_USANG'}
+							<Isian
+								label="Status penggunaan"
+								name="statusPenggunaan"
+								opsional
+								bind:value={kepala.statusPenggunaan}
+							/>
 						{/if}
 						<Isian label="Keterangan" name="keterangan" opsional bind:value={kepala.keterangan} />
 					</div>

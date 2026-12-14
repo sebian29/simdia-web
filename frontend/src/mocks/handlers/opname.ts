@@ -279,7 +279,8 @@ export const opname = [
 	http.post('*/api/opname/:id/sahkan', async ({ params, request }) => {
 		const akun = periksaHak('opname:kelola');
 		if (akun instanceof Response) return akun;
-		const mentah = (await badan<Skema['SahkanInput'] | null>(request))?.nomorBa;
+		const isi = await badan<Skema['SahkanInput'] | null>(request);
+		const mentah = isi?.nomorBa;
 		const nomorBa = typeof mentah === 'string' ? mentah.trim() : '';
 		// Tidak ada `await` di bawah ini: dua permintaan tidak bisa sama-sama mengesahkan.
 		const lama = db.data.opname.find((o) => o.id === params.id);
@@ -326,7 +327,22 @@ export const opname = [
 		db.data.transaksi = hasil.calon;
 		for (const t of hasil.baru) Object.assign(t, { opnameId: lama.id });
 		for (const t of hasil.baru) catat('TRANSAKSI_DIBUAT', 'transaksi', t.id, null, { ...t });
-		Object.assign(lama, { status: 'SAH', nomorBa });
+		const bersih = (s: unknown) => (typeof s === 'string' ? s.trim() : '');
+		const tempat = bersih(isi?.tempat);
+		const nama = bersih(isi?.petugas?.nama);
+		Object.assign(lama, {
+			status: 'SAH',
+			nomorBa,
+			...(tempat && { tempat }),
+			...(nama && {
+				petugas: {
+					nama,
+					nip: bersih(isi?.petugas?.nip),
+					pangkat: bersih(isi?.petugas?.pangkat),
+					jabatan: bersih(isi?.petugas?.jabatan)
+				}
+			})
+		});
 		catat('OPNAME_DISAHKAN', 'opname', lama.id, sebelum, { ...lama });
 		db.simpan();
 		return HttpResponse.json(lama);

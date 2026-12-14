@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { jalurAplikasi, ke } from '#lib/alamat.ts';
+	import { identitas } from '#lib/identitas.svelte.ts';
+	import LogoSitus from '#lib/komponen/LogoSitus.svelte';
 	import { onMount, untrack } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -140,8 +142,8 @@
 
 		<nav id="navigasi" aria-label="Menu utama" class:terbuka>
 			<div class="merek">
-				<span class="logo" aria-hidden="true"><Ikon nama="barang" /></span>
-				<span class="teks"><strong>SIMDIA</strong><small>Persediaan Barang</small></span>
+				<LogoSitus />
+				<span class="teks"><strong>{identitas.nama}</strong><small>Persediaan Barang</small></span>
 			</div>
 			<div class="daftar">
 				<ul>
@@ -296,17 +298,6 @@
 	.merek small {
 		display: block;
 		color: var(--sisi-redup);
-	}
-
-	.logo {
-		display: grid;
-		flex: none;
-		place-items: center;
-		width: 2.25rem;
-		height: 2.25rem;
-		color: #02120b;
-		background: var(--sisi-utama);
-		border-radius: var(--radius);
 	}
 
 	.daftar {

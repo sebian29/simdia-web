@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { identitas } from '#lib/identitas.svelte.ts';
 	import { ke } from '#lib/alamat.ts';
 	import { ambil, api } from '#lib/api/client.ts';
 	import { siapkanCsrf } from '#lib/auth.svelte.ts';
@@ -17,7 +18,7 @@
 	}
 </script>
 
-<svelte:head><title>Lupa password - SIMDIA</title></svelte:head>
+<svelte:head><title>Lupa password - {identitas.nama}</title></svelte:head>
 
 <h1>Lupa password</h1>
 

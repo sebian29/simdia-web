@@ -1,67 +1,134 @@
 <script lang="ts">
-	import Ikon from '#lib/komponen/Ikon.svelte';
+	import { identitas } from '#lib/identitas.svelte.ts';
+	import LogoSitus from '#lib/komponen/LogoSitus.svelte';
 	import TombolTema from '#lib/komponen/TombolTema.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
+
+	let latar = $derived(identitas.isi?.latarMasuk);
+	let wilayah = $derived(
+		[identitas.isi?.kabupatenKota, identitas.isi?.provinsi].filter(Boolean).join(', ')
+	);
 </script>
 
-<div class="pojok"><TombolTema /></div>
+<div class="belah-masuk">
+	<section class="kenalan" class:bergambar={latar} style:background-image={latar && `url("${latar}")`}>
+		<div class="isi">
+			<LogoSitus ukuran="4rem" />
+			<p class="nama">{identitas.nama}</p>
+			{#if identitas.isi?.keterangan}<p class="keterangan">{identitas.isi.keterangan}</p>{/if}
+			{#if wilayah}<p class="wilayah">{wilayah}</p>{/if}
+		</div>
+	</section>
 
-<main>
-	<span class="logo" aria-hidden="true"><Ikon nama="barang" /></span>
-	<p class="nama">SIMDIA<small>Sistem Informasi Persediaan Barang</small></p>
-	<div class="kartu">
-		{@render children()}
-	</div>
-</main>
+	<main>
+		<div class="pojok"><TombolTema /></div>
+		<div class="formulir">
+			{@render children()}
+		</div>
+	</main>
+</div>
 
 <style>
+	/* Panel identitas dua pertiga, formulir sepertiga. */
+	.belah-masuk {
+		display: grid;
+		grid-template-columns: minmax(0, 2fr) minmax(22rem, 1fr);
+		min-height: 100vh;
+	}
+
+	.kenalan {
+		display: flex;
+		flex-direction: column;
+		justify-content: flex-end;
+		padding: clamp(1.5rem, 5vw, 4rem);
+		color: #fff;
+		background-color: #0b3b2e;
+		background-position: center;
+		background-size: cover;
+	}
+
+	/* Lapisan gelap merata supaya teks tetap terbaca di atas gambar apa pun. */
+	.bergambar {
+		background-blend-mode: multiply;
+		background-color: #4a5a55;
+	}
+
+	.isi {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		max-width: 34rem;
+		text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
+	}
+
+	.nama {
+		margin: 1rem 0 0.5rem;
+		font-size: clamp(1.75rem, 3.5vw, 2.75rem);
+		font-weight: 700;
+		line-height: 1.15;
+		overflow-wrap: anywhere;
+	}
+
+	.keterangan {
+		margin: 0;
+		font-size: 1.0625rem;
+		line-height: 1.6;
+	}
+
+	.wilayah {
+		margin: 1.25rem 0 0;
+		font-weight: 600;
+	}
+
+	main {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		padding: 4rem 1.5rem 2rem;
+		background: var(--permukaan);
+	}
+
 	.pojok {
 		position: absolute;
 		top: 0.75rem;
 		right: 0.75rem;
 	}
 
-	.logo {
-		display: grid;
-		place-items: center;
-		align-self: center;
-		width: 3rem;
-		height: 3rem;
-		margin-bottom: 0.75rem;
-		color: var(--atas-utama);
-		background: var(--utama);
-		border-radius: var(--radius-kartu);
-	}
-
-	main {
-		display: flex;
-		flex-direction: column;
-		justify-content: center;
-		max-width: 28rem;
-		min-height: 100vh;
+	.formulir {
+		width: 100%;
+		max-width: 22rem;
 		margin: 0 auto;
-		padding: 2rem 1rem;
 	}
 
-	.nama {
-		margin: 0 0 1rem;
-		font-size: 1.5rem;
-		font-weight: 700;
-		text-align: center;
-		color: var(--teks);
-	}
+	@media (max-width: 56rem) {
+		.belah-masuk {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-rows: auto 1fr;
+		}
 
-	.nama small {
-		display: block;
-		font-size: 0.875rem;
-		font-weight: 400;
-		color: var(--teks-redup);
-	}
+		.kenalan {
+			padding: 1.5rem;
+		}
 
-	.kartu {
-		padding: 1.75rem;
+		.nama {
+			margin-top: 0.75rem;
+		}
+
+		.keterangan {
+			font-size: 0.9375rem;
+		}
+
+		.wilayah {
+			margin-top: 0.75rem;
+		}
+
+		main {
+			justify-content: flex-start;
+			padding-top: 3.5rem;
+		}
 	}
 
 	main :global(h1) {

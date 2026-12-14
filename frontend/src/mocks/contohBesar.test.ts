@@ -20,3 +20,19 @@ test('data besar sekitar 100 ribu baris, konsisten, dan sama untuk acuan yang sa
 	const lagi = contohBesar(structuredClone(db.data), '2026-12-14');
 	expect(lagi.transaksi.at(-1)).toEqual(data.transaksi.at(-1));
 }, 30_000);
+
+test('unit demo punya semester tertutup tahun lalu dengan opname yang masih sesuai', () => {
+	const data = contohBesar(structuredClone(db.data), '2026-12-14');
+
+	const siap = data.periode.filter((p) => p.tahun === 2025 && p.status === 'TERTUTUP');
+	expect(siap.map((p) => `${p.unitId}:${p.semester}`)).toEqual([
+		'u-dinas-a:1',
+		'u-dinas-a:2',
+		'u-kuasa-a:1',
+		'u-kuasa-a:2'
+	]);
+	for (const o of data.opname) {
+		expect(o.item.length).toBeGreaterThan(0);
+		expect(o.item.every((i) => Number(i.qtyBuku) > 0 && i.qtyFisik === i.qtyBuku)).toBe(true);
+	}
+}, 60_000);

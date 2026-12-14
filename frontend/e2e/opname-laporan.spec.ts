@@ -36,7 +36,7 @@ async function catat(
 	await page.getByRole('link', { name: 'Transaksi baru' }).click();
 	await judul(page, 'Transaksi baru');
 	await page.getByLabel('Jenis transaksi').selectOption({ label: jenis });
-	await page.getByLabel('Tanggal').fill(tanggal);
+	await page.getByLabel('Tanggal', { exact: true }).fill(tanggal);
 	await page.getByLabel('Nomor dokumen').fill(nomor);
 	if (jenis === 'Penyaluran') await page.getByLabel('Penerima').fill('Bidang Umum');
 	const baris = page.getByRole('group', { name: 'Baris 1' });
@@ -182,21 +182,26 @@ test('laporan persediaan menampilkan total yang seimbang, kepala, dan tanda tang
 	await catat(page, 'Penyaluran', 'KLR-001', '2026-04-01', '5');
 	await tercatat(page, 'KLR-001');
 
-	await bukaLaporan(page, 'Laporan Persediaan');
-
-	const tabel = page.getByRole('table', { name: 'Laporan Persediaan' });
+	await bukaLaporan(page, 'Laporan Persediaan Mutasi Tambah dan Kurang');
+	const mutasi = page.getByRole('table', { name: 'Laporan Persediaan Mutasi Tambah dan Kurang' });
 	// `allTextContents` tidak menunggu, jadi tunggu laporannya tampil dulu.
-	await expect(tabel).toBeVisible();
-	const kolom = await tabel.locator('thead th').allTextContents();
-	const total = await tabel.locator('tfoot tr > *').allTextContents();
-	const nilai = (nama: string) => sen(total[kolom.indexOf(nama)]);
-	expect(nilai('Masuk (Rp)')).toBeGreaterThan(0);
-	expect(nilai('Keluar (Rp)')).toBeGreaterThan(0);
-	expect(nilai('Saldo awal (Rp)') + nilai('Masuk (Rp)')).toBe(
-		nilai('Keluar (Rp)') + nilai('Saldo akhir (Rp)')
-	);
+	await expect(mutasi).toBeVisible();
+	// Kolom: kode, nama, saldo awal, tambah, kurang, saldo akhir.
+	const [, , awal, tambah, kurang, akhir] = (
+		await mutasi.locator('tfoot tr > *').allTextContents()
+	).map(sen);
+	expect(tambah).toBeGreaterThan(0);
+	expect(kurang).toBeGreaterThan(0);
+	expect(awal + tambah).toBe(kurang + akhir);
 
-	await expect(page.getByRole('main')).toContainText('1 Januari 2026 s.d. 30 Juni 2026');
+	await bukaLaporan(page, 'Laporan Persediaan');
+	const tabel = page.getByRole('table', { name: 'Laporan Persediaan', exact: true });
+	await expect(tabel).toBeVisible();
+	// Nilai persediaan akhir sama dengan saldo akhir pada laporan mutasi.
+	const total = await tabel.locator('tfoot tr > *').allTextContents();
+	expect(sen(total[6])).toBe(akhir);
+
+	await expect(page.getByRole('article')).toContainText('SEMESTER I');
 	await expect(page.getByRole('main')).toContainText('Pengguna Barang');
 	await expect(page.getByRole('main')).toContainText('Pejabat Contoh 2');
 
@@ -231,7 +236,7 @@ test('kartu barang menampilkan harga beli tiap lapisan', async ({ page }) => {
 	const keluar = page
 		.getByRole('table', { name: 'Kartu Barang Persediaan' })
 		.getByRole('row')
-		.filter({ hasText: 'KLR-001' });
+		.filter({ hasText: '2026-04-01' });
 	await expect(keluar).toHaveCount(2);
 	await expect(keluar.nth(0)).toContainText('52.000,00');
 	await expect(keluar.nth(0)).toContainText('520.000,00');

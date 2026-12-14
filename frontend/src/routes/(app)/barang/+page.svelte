@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { identitas } from '#lib/identitas.svelte.ts';
 	import { onMount } from 'svelte';
 	import { ambil, api, GalatApi } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.d.ts';
@@ -142,7 +143,7 @@
 	}
 </script>
 
-<svelte:head><title>Barang - SIMDIA</title></svelte:head>
+<svelte:head><title>Barang - {identitas.nama}</title></svelte:head>
 
 <KepalaHalaman judul="Barang persediaan">
 	{#snippet aksi()}

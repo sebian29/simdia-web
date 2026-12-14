@@ -26,11 +26,21 @@ export const SEMUA_HAK: Hak[] = [
 	'periode:kelola',
 	'laporan:baca',
 	'laporan:ekspor',
-	'audit:baca'
+	'audit:baca',
+	'pengaturan:kelola',
+	'tutupbuku:baca',
+	'tutupbuku:ajukan',
+	'tutupbuku:setujui',
+	'tutupbuku:sahkan'
 ];
 
 /** Menyangkut seluruh pemda, jadi hanya berlaku bila perannya berada di unit puncak. */
-const HAK_PUSAT: Hak[] = ['peran:kelola', 'audit:baca', 'kodefikasi:kelola'];
+const HAK_PUSAT: Hak[] = [
+	'peran:kelola',
+	'audit:baca',
+	'kodefikasi:kelola',
+	'pengaturan:kelola'
+];
 
 /** Hanya boleh diberikan atau dikelola oleh yang juga memilikinya di unit itu. */
 const HAK_ADMINISTRATIF: Hak[] = [
@@ -40,7 +50,8 @@ const HAK_ADMINISTRATIF: Hak[] = [
 	'unit:kelola',
 	'kodefikasi:kelola',
 	'audit:baca',
-	'periode:kelola'
+	'periode:kelola',
+	'pengaturan:kelola'
 ];
 
 const unitPuncak = (unitId: string) =>

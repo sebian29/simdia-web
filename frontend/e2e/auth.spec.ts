@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const SANDI = 'Contoh-sandi-123';
-const KUNCI = 'simdia.mock.v4';
+const KUNCI = 'simdia.mock.v5';
 
 async function masuk(page: Page, email: string, password = SANDI) {
 	await page.getByLabel('Email').fill(email);

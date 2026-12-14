@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { identitas } from '#lib/identitas.svelte.ts';
 	import { ke } from '#lib/alamat.ts';
 	import { ambil, api, GalatApi } from '#lib/api/client.ts';
 	import { sesi, siapkanCsrf } from '#lib/auth.svelte.ts';
@@ -88,7 +89,7 @@
 		jalankan(() => tema.simpan(ubahan), 'Pengaturan tampilan disimpan');
 </script>
 
-<svelte:head><title>Profil saya - SIMDIA</title></svelte:head>
+<svelte:head><title>Profil saya - {identitas.nama}</title></svelte:head>
 
 <KepalaHalaman judul="Profil saya" />
 

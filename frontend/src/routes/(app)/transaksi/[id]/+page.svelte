@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { identitas } from '#lib/identitas.svelte.ts';
 	import { ke } from '#lib/alamat.ts';
 	import { page } from '$app/state';
 	import { dariSen, keSen, rupiah, tulisJumlah } from '#lib/angka.ts';
@@ -84,7 +85,7 @@
 	}
 </script>
 
-<svelte:head><title>{transaksi?.nomorDokumen ?? 'Transaksi'} - SIMDIA</title></svelte:head>
+<svelte:head><title>{transaksi?.nomorDokumen ?? 'Transaksi'} - {identitas.nama}</title></svelte:head>
 
 {#if !transaksi}
 	<KepalaHalaman judul="Transaksi" induk={{ href: '/transaksi', label: 'Daftar transaksi' }} />
@@ -138,6 +139,30 @@
 				<div>
 					<dt>Sumber</dt>
 					<dd>{t.sumber}</dd>
+				</div>
+			{/if}
+			{#if t.namaDokumen}
+				<div>
+					<dt>Nama dokumen</dt>
+					<dd>{t.namaDokumen}</dd>
+				</div>
+			{/if}
+			{#if t.sppbNomor}
+				<div>
+					<dt>Nomor SPPB</dt>
+					<dd>{t.sppbNomor}</dd>
+				</div>
+			{/if}
+			{#if t.sppbTanggal}
+				<div>
+					<dt>Tanggal SPPB</dt>
+					<dd>{t.sppbTanggal}</dd>
+				</div>
+			{/if}
+			{#if t.statusPenggunaan}
+				<div>
+					<dt>Status penggunaan</dt>
+					<dd>{t.statusPenggunaan}</dd>
 				</div>
 			{/if}
 			{#if t.keterangan}

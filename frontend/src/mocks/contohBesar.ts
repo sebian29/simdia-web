@@ -7,7 +7,7 @@ import { dariSen } from '../lib/angka.ts';
 import type { components } from '../lib/api/schema.d.ts';
 import type { DataMock } from './db.ts';
 import { nilaiBarang } from './penilaian.ts';
-import { idAsal, kelompokKejadian } from './stok.ts';
+import { idAsal, kelompokKejadian, sisaLapisan } from './stok.ts';
 
 type Skema = components['schemas'];
 type Transaksi = Skema['Transaksi'];
@@ -261,8 +261,18 @@ function unitTambahan(ada: Skema['Unit'][]): Skema['Unit'][] {
 			nama,
 			punyaGudang: true,
 			pejabat: [
-				{ jabatan: 'Pengguna Barang', nama: `Pejabat Contoh ${nomor}`, nip: nip(1000 + nomor) },
-				{ jabatan: 'Pengurus Barang', nama: `Pengurus Contoh ${nomor}`, nip: nip(2000 + nomor) }
+				{
+					jabatan: 'Pengguna Barang',
+					nama: `Pejabat Contoh ${nomor}`,
+					nip: nip(1000 + nomor),
+					pangkat: 'Pembina (IV/a)'
+				},
+				{
+					jabatan: 'Pengurus Barang',
+					nama: `Pengurus Contoh ${nomor}`,
+					nip: nip(2000 + nomor),
+					pangkat: 'Penata (III/c)'
+				}
 			],
 			aktif: true
 		});
@@ -379,6 +389,55 @@ function nilai(transaksi: Transaksi[]) {
 		}
 		t.total = dariSen(total);
 	}
+}
+
+/** Unit akun demo: tahun lalunya sudah diopname dan ditutup, supaya tutup buku bisa dicoba. */
+const UNIT_SIAP_TUTUP = ['u-dinas-a', 'u-kuasa-a'];
+
+function semesterTertutup(transaksi: Transaksi[], perId: Map<string, Barang>, tahun: number) {
+	const semua = [...kelompokKejadian(transaksi)];
+	const opname: Skema['Opname'][] = [];
+	const periode: Skema['Periode'][] = [];
+	for (const unitId of UNIT_SIAP_TUTUP) {
+		for (const semester of [1, 2] as const) {
+			const tanggal = `${tahun}-${semester === 1 ? '06-30' : '12-31'}`;
+			const item = semua.flatMap(([barangId, { kejadian }]) => {
+				const sisa = sisaLapisan(kejadian, (t) => t <= tanggal)
+					.filter((s) => s.unitId === unitId)
+					.reduce((a, s) => a + s.qty, 0);
+				if (!sisa) return [];
+				const b = perId.get(barangId)!;
+				const qty = dariSen(sisa);
+				return [
+					{
+						barangId,
+						barangNama: b.nama,
+						satuanDasar: b.satuanDasar,
+						qtyBuku: qty,
+						qtyFisik: qty
+					}
+				];
+			});
+			opname.push({
+				id: `op-s-${unitId}-${semester}`,
+				unitId,
+				tahun,
+				semester,
+				tanggal,
+				nomorBa: `BA-${tahun}-${semester}/${unitId.slice(2)}`,
+				status: 'SAH',
+				item
+			});
+			periode.push({
+				unitId,
+				tahun,
+				semester,
+				status: 'TERTUTUP',
+				ditutupPada: `${tahun + (semester === 2 ? 1 : 0)}-${semester === 1 ? '07' : '01'}-05T03:00:00.000Z`
+			});
+		}
+	}
+	return { opname, periode };
 }
 
 /** `acuan` adalah tanggal terakhir yang boleh dipakai dokumen (YYYY-MM-DD). */
@@ -521,5 +580,6 @@ export function contohBesar(dasar: DataMock, acuan: string): DataMock {
 	}
 
 	nilai(transaksi);
-	return { ...dasar, unit, kodeBarang, barang, transaksi };
+	const tertutup = semesterTertutup(transaksi, perId, Number(acuan.slice(0, 4)) - 1);
+	return { ...dasar, unit, kodeBarang, barang, transaksi, ...tertutup };
 }

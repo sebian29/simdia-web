@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { identitas } from '#lib/identitas.svelte.ts';
 	import { ke } from '#lib/alamat.ts';
 	import { page } from '$app/state';
 	import { angkaAmbigu, dariSen, keDesimal, keSen, rupiah, tulisJumlah } from '#lib/angka.ts';
@@ -193,11 +194,19 @@
 		tersimpan = 'Hasil hitung tersimpan';
 	}
 
+	/** Petugas kedua pada berita acara; boleh dikosongkan lalu diisi tangan di cetakan. */
+	let petugas = $state({ nama: '', nip: '', pangkat: '', jabatan: '' });
+	let tempat = $state('');
+
 	async function sahkan() {
 		const hasil = await ambil(
 			api.POST('/api/opname/{id}/sahkan', {
 				params: { path: { id: opname!.id } },
-				body: { nomorBa: nomorBa! }
+				body: {
+					nomorBa: nomorBa!,
+					...(tempat && { tempat }),
+					...(petugas.nama && { petugas })
+				}
 			})
 		);
 		pakai(hasil);
@@ -218,7 +227,7 @@
 	}
 </script>
 
-<svelte:head><title>{judul} - SIMDIA</title></svelte:head>
+<svelte:head><title>{judul} - {identitas.nama}</title></svelte:head>
 
 <KepalaHalaman
 	{judul}
@@ -429,6 +438,24 @@
 						bind:value={nomorBa}
 						galat={errors.nomorBa}
 					/>
+					<Isian label="Tempat pemeriksaan" name="tempat" opsional bind:value={tempat} />
+					<fieldset>
+						<legend>Petugas kedua pada berita acara</legend>
+						<Isian label="Nama petugas" name="petugasNama" opsional bind:value={petugas.nama} />
+						<Isian label="NIP petugas" name="petugasNip" opsional bind:value={petugas.nip} />
+						<Isian
+							label="Pangkat/golongan petugas"
+							name="petugasPangkat"
+							opsional
+							bind:value={petugas.pangkat}
+						/>
+						<Isian
+							label="Jabatan petugas"
+							name="petugasJabatan"
+							opsional
+							bind:value={petugas.jabatan}
+						/>
+					</fieldset>
 				{/if}
 			{/snippet}
 		</Formulir>

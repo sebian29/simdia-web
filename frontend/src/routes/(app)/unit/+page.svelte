@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { identitas } from '#lib/identitas.svelte.ts';
 	import { onMount } from 'svelte';
 	import { ambil, api, GalatApi } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.d.ts';
@@ -95,7 +96,8 @@
 
 	onMount(muat);
 
-	const pejabatBaru = (isi = { jabatan: '', nama: '', nip: '' }): Pejabat => ({
+	const pejabatBaru = (isi: components['schemas']['Pejabat'] = { jabatan: '', nama: '', nip: '' }): Pejabat => ({
+		pangkat: '',
 		...isi,
 		kunci: crypto.randomUUID()
 	});
@@ -147,7 +149,12 @@
 			kodeLokasi,
 			nama,
 			punyaGudang,
-			pejabat: ini.pejabat.map(({ jabatan, nama, nip }) => ({ jabatan, nama, nip }))
+			pejabat: ini.pejabat.map(({ jabatan, nama, nip, pangkat }) => ({
+				jabatan,
+				nama,
+				nip,
+				...(pangkat && { pangkat })
+			}))
 		};
 		const hasil = await ambil(
 			id
@@ -170,7 +177,7 @@
 	}
 </script>
 
-<svelte:head><title>Unit kerja - SIMDIA</title></svelte:head>
+<svelte:head><title>Unit kerja - {identitas.nama}</title></svelte:head>
 
 <KepalaHalaman judul="Unit kerja" uraian="Susunan unit beserta pejabat penanda tangannya.">
 	{#snippet aksi()}
@@ -315,6 +322,12 @@
 								inputmode="numeric"
 								bind:value={p.nip}
 								galat={errors[`pejabat[${i}].nip`]}
+							/>
+							<Isian
+								label="Pangkat/golongan"
+								name="pangkat-{p.kunci}"
+								opsional
+								bind:value={p.pangkat!}
 							/>
 							<button type="button" onclick={() => isian?.pejabat.splice(i, 1)}>
 								Hapus pejabat {i + 1}

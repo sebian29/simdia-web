@@ -15,6 +15,7 @@ const MENU: MenuItem[] = [
 	butir('/transaksi', 'Transaksi', 'transaksi:baca', 'Persediaan', 'transaksi'),
 	butir('/opname', 'Stock opname', 'opname:baca', 'Persediaan', 'opname'),
 	butir('/laporan', 'Laporan', 'laporan:baca', 'Persediaan', 'laporan'),
+	butir('/tutup-buku', 'Tutup buku', 'tutupbuku:baca', 'Persediaan', 'tutupBuku'),
 	butir('/barang', 'Barang', 'barang:baca', 'Data induk', 'barang'),
 	butir('/kodefikasi', 'Kodefikasi', 'kodefikasi:baca', 'Data induk', 'kodefikasi'),
 	butir('/satuan', 'Satuan barang', 'barang:baca', 'Data induk', 'satuan'),
@@ -22,7 +23,8 @@ const MENU: MenuItem[] = [
 	butir('/pengguna', 'Pengguna', 'pengguna:baca', 'Administrasi', 'pengguna'),
 	butir('/peran', 'Peran', 'peran:kelola', 'Administrasi', 'peran'),
 	butir('/audit', 'Log audit', 'audit:baca', 'Administrasi', 'audit'),
-	butir('/periode', 'Periode', 'periode:kelola', 'Administrasi', 'periode')
+	butir('/periode', 'Periode', 'periode:kelola', 'Administrasi', 'periode'),
+	butir('/pengaturan', 'Pengaturan', 'pengaturan:kelola', 'Administrasi', 'pengaturan')
 ];
 
 export function menuUntuk(hak: string[]): MenuItem[] {

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { identitas } from '#lib/identitas.svelte.ts';
 	import { onMount } from 'svelte';
 	import { ambil, api, GalatApi } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.d.ts';
@@ -158,7 +159,7 @@
 	}
 </script>
 
-<svelte:head><title>Kodefikasi - SIMDIA</title></svelte:head>
+<svelte:head><title>Kodefikasi - {identitas.nama}</title></svelte:head>
 
 <KepalaHalaman judul="Kodefikasi barang" uraian="Kode barang menurut Permendagri 108/2016.">
 	{#snippet aksi()}

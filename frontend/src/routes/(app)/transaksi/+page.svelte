@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { identitas } from '#lib/identitas.svelte.ts';
 	import { ke } from '#lib/alamat.ts';
 	import { onMount } from 'svelte';
 	import { rupiah } from '#lib/angka.ts';
@@ -51,7 +52,7 @@
 	});
 </script>
 
-<svelte:head><title>Transaksi - SIMDIA</title></svelte:head>
+<svelte:head><title>Transaksi - {identitas.nama}</title></svelte:head>
 
 <KepalaHalaman judul="Transaksi">
 	{#snippet aksi()}

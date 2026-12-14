@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { keSen } from '../../lib/angka.ts';
+import { JUDUL_LAPORAN } from '../../lib/laporan.ts';
 import { db } from '../db.ts';
 import { server } from '../server.ts';
 import {
@@ -29,18 +30,20 @@ afterEach(() => {
 afterAll(() => server.close());
 
 type Tabel = Awaited<ReturnType<typeof laporan>>;
+type Bagian = Tabel['lampiran'][number];
 
-/** Baris sebagai objek judul kolom ke isi. */
-const sebut = (t: Tabel) =>
-	t.baris.map((b) => Object.fromEntries(t.kolom.map((k, i) => [k, b[i]])));
-const totalnya = (t: Tabel) => Object.fromEntries(t.kolom.map((k, i) => [k, t.total[i]]));
+/** Judul kolom, didahului grupnya bila ada. */
+const nama = (t: Bagian) => t.kolom.map((k) => (k.grup ? `${k.grup} > ${k.judul}` : k.judul));
+const sebut = (t: Bagian) => t.baris.map((b) => Object.fromEntries(nama(t).map((k, i) => [k, b[i]])));
+const totalnya = (t: Bagian) => Object.fromEntries(nama(t).map((k, i) => [k, t.total[i]]));
 const sen = (s: string) => (s ? keSen(s) : 0);
 
-/** Harga ganjil, biaya, transfer, rusak, dan koreksi di dua semester dan dua unit. */
+/** Harga ganjil, biaya, transfer, rusak, dan penyaluran di dua semester dan dua unit. */
 async function skenario() {
 	await kirim(
 		isian('PEMBELIAN', 'BL-1', {
 			tanggal: '2026-01-10',
+			namaDokumen: 'Kuitansi',
 			item: [pulpen('1', { satuan: 'box', hargaSatuan: '99999' })],
 			biaya: [{ jenis: 'ONGKOS_KIRIM', nilai: '1' }]
 		})
@@ -53,10 +56,14 @@ async function skenario() {
 			item: [{ barangId: 'b-map', satuan: 'buah', qty: '3', hargaSatuan: '333.33' }]
 		})
 	);
-	await salur('KL-1', '2026-03-01', '5');
+	await salur('KL-1', '2026-03-01', '5', { sppbNomor: 'SPPB-7', sppbTanggal: '2026-02-27' });
 	await pindah('TF-1', '2026-03-02', '9', { unitTujuanId: 'u-kuasa-a' });
 	await kirim(
-		isian('RUSAK_USANG', 'RS-1', { tanggal: '2026-04-01', item: [pulpen('1')] })
+		isian('RUSAK_USANG', 'RS-1', {
+			tanggal: '2026-04-01',
+			statusPenggunaan: 'Tidak digunakan',
+			item: [pulpen('1')]
+		})
 	);
 	await salur('KL-2', '2026-07-02', '2.5', { unitId: 'u-kuasa-a' });
 	await beli('BL-5', '2026-08-01', '10', '1500');
@@ -104,41 +111,143 @@ describe('hak, cakupan, dan isian', () => {
 		});
 		await expect(laporan('persediaan')).resolves.toBeTruthy();
 	});
+
+	test.each(Object.keys(JUDUL_LAPORAN) as JenisLaporan[])(
+		'%s: tiap baris dan total selebar kolomnya',
+		async (jenis) => {
+			await skenario();
+			await opnameSah();
+
+			const t = await laporan(jenis, { barangId: 'b-pulpen' });
+
+			expect(t.baris.length).toBeGreaterThan(0);
+			for (const bagian of [t, ...t.lampiran]) {
+				for (const baris of bagian.baris) expect(baris).toHaveLength(bagian.kolom.length);
+				if (bagian.total.length) expect(bagian.total).toHaveLength(bagian.kolom.length);
+			}
+		}
+	);
 });
 
-describe('kepala dan tanda tangan', () => {
-	test('dari unit yang dipilih', async () => {
-		const t = await laporan('persediaan');
+describe('kepala, judul, dan tanda tangan', () => {
+	test('buku tanpa tanda tangan, kepala menyebut pemegang barang', async () => {
+		const t = await laporan('penerimaan', { dari: '2026-01-01', sampai: '2026-12-31' });
 
-		expect(t.judul).toBe('Laporan Persediaan');
+		expect(t.judul).toEqual(['BUKU PENERIMAAN PERSEDIAAN', 'TAHUN 2026']);
 		expect(t.kepala).toMatchObject({
-			'Unit kerja': 'Dinas Contoh A',
-			'Kode lokasi': '00.01',
+			'Kuasa Pengguna Barang': '-',
+			'Pengguna Barang': 'Dinas Contoh A'
+		});
+		expect(t.kepala).not.toHaveProperty('Periode');
+		expect(t.ttd).toEqual([]);
+
+		const upt = await laporan('penerimaan', { unitId: 'u-kuasa-a' });
+		expect(upt.kepala).toMatchObject({
+			'Kuasa Pengguna Barang': 'UPT Contoh A',
+			'Pengguna Barang': 'Dinas Contoh A',
 			Periode: '1 Januari 2026 s.d. 30 Juni 2026'
 		});
-		expect(t.ttd).toEqual(db.data.unit.find((u) => u.id === 'u-dinas-a')!.pejabat);
-		expect(t.baris).toEqual([]);
+	});
+
+	test('laporan semester bertanda tangan satu pihak, dengan tempat dan tanggal', async () => {
+		const t = await laporan('persediaan');
+
+		expect(t.judul).toEqual(['LAPORAN PERSEDIAAN', 'SEMESTER I', 'TAHUN 2026']);
+		expect(t.ttd).toEqual([
+			{
+				posisi: 'kanan',
+				pengantar: 'Kota Contoh, 13 Desember 2026',
+				jabatan: 'Pengguna Barang',
+				nama: 'Pejabat Contoh 2',
+				nip: expect.stringMatching(/^\d{18}$/)
+			}
+		]);
+		const upt = await laporan('persediaan', { unitId: 'u-kuasa-a' });
+		expect(upt.ttd[0].jabatan).toBe('Kuasa Pengguna Barang');
 	});
 });
 
-describe('laporan persediaan', () => {
-	const seimbang = (t: Tabel) => {
-		for (const b of [...sebut(t), totalnya(t)]) {
-			expect(sen(b['Saldo awal (Rp)']) + sen(b['Masuk (Rp)'])).toBe(
-				sen(b['Keluar (Rp)']) + sen(b['Saldo akhir (Rp)'])
-			);
-		}
-		for (const b of sebut(t)) {
-			expect(sen(b['Saldo awal jumlah']) + sen(b['Masuk jumlah'])).toBe(
-				sen(b['Keluar jumlah']) + sen(b['Saldo akhir jumlah'])
-			);
-		}
-		for (const kolom of ['Saldo awal (Rp)', 'Masuk (Rp)', 'Keluar (Rp)', 'Saldo akhir (Rp)']) {
-			expect(sen(totalnya(t)[kolom])).toBe(sebut(t).reduce((a, b) => a + sen(b[kolom]), 0));
-		}
-	};
+describe('buku mutasi', () => {
+	test('penerimaan mengikuti kolom II.I.3', async () => {
+		await skenario();
+		const t = await laporan('penerimaan');
 
-	test('seimbang per baris dan total, sampai sen, termasuk unit di bawahnya', async () => {
+		expect(nama(t)).toEqual([
+			'No.',
+			'Dokumen > Tanggal',
+			'Dokumen > Nomor',
+			'Dokumen > Nama',
+			'Kode Barang',
+			'Nama Barang',
+			'Spesifikasi Barang > NUSP',
+			'Spesifikasi Barang > Spesifikasi Nama Barang',
+			'Jumlah',
+			'Satuan Barang',
+			'Harga Satuan (Rp)',
+			'Nilai Total (Rp)',
+			'Keterangan'
+		]);
+		expect(sebut(t)[0]).toMatchObject({
+			'Dokumen > Nama': 'Kuitansi',
+			'Kode Barang': '1.1.7.01.03.01.001',
+			'Nama Barang': 'Alat Tulis',
+			'Spesifikasi Barang > NUSP': '1.1.7.01.03.01.001.0001',
+			'Spesifikasi Barang > Spesifikasi Nama Barang': 'Pulpen'
+		});
+	});
+
+	test('penyaluran membawa BAST, SPPB, dan penerima', async () => {
+		await skenario();
+
+		expect(sebut(await laporan('penyaluran'))).toMatchObject([
+			{
+				'BAST > Nomor': 'KL-1',
+				'SPPB > Tanggal': '2026-02-27',
+				'SPPB > Nomor': 'SPPB-7',
+				Penerima: 'Bidang Umum'
+			}
+		]);
+	});
+
+	test('tiap buku memuat jenisnya masing-masing', async () => {
+		await skenario();
+		const nomor = async (jenis: JenisLaporan, kolom: string) =>
+			sebut(await laporan(jenis)).map((b) => b[kolom]);
+
+		expect(await nomor('penerimaan', 'Dokumen > Nomor')).toEqual([
+			'BL-1',
+			'BL-2',
+			'BL-3',
+			'BL-4',
+			'TF-1',
+			'TF-1'
+		]);
+		// Satu baris per lapisan yang terambil.
+		expect(await nomor('pengeluaran', 'Dokumen > Nomor')).toEqual(['KL-1', 'TF-1', 'TF-1', 'RS-1']);
+		expect(await nomor('rusak-usang', 'Berita Acara Perubahan Fisik > Nomor')).toEqual(['RS-1']);
+	});
+
+	test('daftar BMD rusak diapit subtotal kode', async () => {
+		await skenario();
+		const t = await laporan('daftar-rusak');
+
+		expect(sebut(t).map((b) => b['Kode Barang'])).toEqual([
+			'1.1.7',
+			'1.1.7.01',
+			'1.1.7.01.03',
+			'1.1.7.01.03.01',
+			'1.1.7.01.03.01.001'
+		]);
+		expect(sebut(t)[4]).toMatchObject({
+			'Cara Perolehan': 'Pembelian',
+			'Status Penggunaan': 'Tidak digunakan'
+		});
+		expect(sebut(t)[0]['Nilai Total (Rp)']).toBe(totalnya(t)['Nilai Total (Rp)']);
+	});
+});
+
+describe('posisi persediaan', () => {
+	test('mutasi seimbang per objek dan total, sampai sen, termasuk unit di bawahnya', async () => {
 		await skenario();
 
 		for (const unitId of ['u-dinas-a', 'u-kuasa-a']) {
@@ -147,30 +256,51 @@ describe('laporan persediaan', () => {
 				['2026-07-01', '2026-12-31'],
 				['2026-01-01', '2026-12-31']
 			]) {
-				seimbang(await laporan('persediaan', { unitId, dari, sampai }));
+				const t = await laporan('mutasi', { unitId, dari, sampai });
+				for (const b of [...sebut(t), totalnya(t)]) {
+					expect(sen(b['Saldo Awal (Rp)']) + sen(b['Nilai Mutasi Tambah (Rp)'])).toBe(
+						sen(b['Nilai Mutasi Kurang (Rp)']) + sen(b['Saldo Akhir (Rp)'])
+					);
+				}
 			}
 		}
-
-		const induk = await laporan('persediaan');
-		expect(sebut(induk).map((b) => b['Nama barang'])).toEqual(['Map folder plastik', 'Pulpen']);
-		// 12 + 7 + 3 + 9 (transfer masuk di unit bawah); keluar 5 + 9 + 1.
-		expect(sebut(induk)[1]).toMatchObject({
-			'Masuk jumlah': '31.00',
-			'Keluar jumlah': '15.00',
-			'Saldo akhir jumlah': '16.00'
-		});
 	});
 
 	test('saldo awal semester II sama dengan saldo akhir semester I', async () => {
 		await skenario();
 
-		const satu = await laporan('persediaan');
-		const dua = await laporan('persediaan', { dari: '2026-07-01', sampai: '2026-12-31' });
+		const satu = await laporan('mutasi');
+		const dua = await laporan('mutasi', { dari: '2026-07-01', sampai: '2026-12-31' });
 
-		expect(sebut(dua).map((b) => [b['Saldo awal jumlah'], b['Saldo awal (Rp)']])).toEqual(
-			sebut(satu).map((b) => [b['Saldo akhir jumlah'], b['Saldo akhir (Rp)']])
+		expect(totalnya(dua)['Saldo Awal (Rp)']).toBe(totalnya(satu)['Saldo Akhir (Rp)']);
+	});
+
+	test('posisi akhir cocok dengan mutasi, satu baris per harga satuan', async () => {
+		await skenario();
+
+		const posisi = await laporan('persediaan');
+		const gerak = await laporan('mutasi');
+
+		expect(totalnya(posisi)['Nilai Total Akhir Persediaan (Rp)']).toBe(
+			totalnya(gerak)['Saldo Akhir (Rp)']
 		);
-		expect(totalnya(dua)['Saldo awal (Rp)']).toBe(totalnya(satu)['Saldo akhir (Rp)']);
+		const harga = sebut(posisi)
+			.filter((b) => b['Spesifikasi Barang > Spesifikasi Nama Barang'] === 'Pulpen')
+			.map((b) => b['Harga Satuan (Rp)']);
+		expect(harga.length).toBeGreaterThan(1);
+		expect(new Set(harga).size).toBe(harga.length);
+	});
+
+	test('total buku sama dengan mutasi', async () => {
+		await skenario();
+		const gerak = totalnya(await laporan('mutasi'));
+
+		expect(totalnya(await laporan('penerimaan'))['Nilai Total (Rp)']).toBe(
+			gerak['Nilai Mutasi Tambah (Rp)']
+		);
+		expect(totalnya(await laporan('pengeluaran'))['Nilai Total (Rp)']).toBe(
+			gerak['Nilai Mutasi Kurang (Rp)']
+		);
 	});
 
 	test('transaksi batal tidak dihitung', async () => {
@@ -183,115 +313,77 @@ describe('laporan persediaan', () => {
 
 describe('kartu barang', () => {
 	const kartu = (ubahan = {}) => laporan('kartu-barang', { barangId: 'b-pulpen', ...ubahan });
+	const S = 'Sisa/Saldo Barang Tersedia';
 
-	test('harga beli per lapisan dan saldo berjalan', async () => {
+	test('saldo ditulis per harga satuan sesudah tiap mutasi', async () => {
 		await beli('BL-1', '2026-03-01', '10', '52000');
 		await beli('BL-2', '2026-03-02', '10', '55000');
 		await salur('KL-1', '2026-07-01', '12');
 
 		const t = await kartu({ dari: '2026-07-01', sampai: '2026-12-31' });
 
-		expect(t.kepala).toMatchObject({ Barang: 'Pulpen', Satuan: 'pcs' });
+		expect(t.kepala).toMatchObject({
+			'Nama Barang': 'Alat Tulis',
+			'Spesifikasi Nama Barang': 'Pulpen',
+			'Satuan Barang': 'pcs'
+		});
 		expect(
 			sebut(t).map((b) => [
-				b['Uraian'],
-				b['Harga satuan (Rp)'],
-				b['Keluar jumlah'],
-				b['Keluar (Rp)'],
-				b['Saldo jumlah'],
-				b['Saldo (Rp)']
+				b['Tanggal'],
+				b['Keluar > Jumlah'],
+				b['Keluar > Harga Satuan (Rp)'],
+				b[`${S} > Jumlah`],
+				b[`${S} > Harga Satuan (Rp)`]
 			])
 		).toEqual([
-			['Saldo awal', '52000.00', '', '', '10.00', '520000.00'],
-			['Saldo awal', '55000.00', '', '', '20.00', '1070000.00'],
-			['Penyaluran', '52000.00', '10.00', '520000.00', '10.00', '550000.00'],
-			['Penyaluran', '55000.00', '2.00', '110000.00', '8.00', '440000.00']
+			['2026-07-01', '', '', '10.00', '52000.00'],
+			['', '', '', '10.00', '55000.00'],
+			['2026-07-01', '10.00', '52000.00', '10.00', '55000.00'],
+			['2026-07-01', '2.00', '55000.00', '8.00', '55000.00']
 		]);
-		expect(sebut(t)[2]).toMatchObject({ 'Nomor dokumen': 'KL-1', 'Tanggal beli': '2026-03-01' });
-		expect(totalnya(t)).toMatchObject({
-			'Keluar jumlah': '12.00',
-			'Keluar (Rp)': '630000.00',
-			'Saldo jumlah': '8.00',
-			'Saldo (Rp)': '440000.00'
-		});
-	});
-
-	test('transfer antar unit bawahan tercatat keluar lalu masuk dengan harga yang sama', async () => {
-		await beli('BL-1', '2026-03-01', '10', '1000');
-		await pindah('TF-1', '2026-03-02', '4', { unitTujuanId: 'u-kuasa-a' });
-
-		expect(
-			sebut(await kartu()).map((b) => [
-				b['Uraian'],
-				b['Unit'],
-				b['Harga satuan (Rp)'],
-				b['Saldo (Rp)']
-			])
-		).toEqual([
-			['Pembelian', 'Dinas Contoh A', '1000.00', '10000.00'],
-			['Pengeluaran internal', 'Dinas Contoh A', '1000.00', '6000.00'],
-			['Penerimaan internal', 'UPT Contoh A', '1000.00', '10000.00']
-		]);
+		expect(t.total).toEqual([]);
+		expect(t.ttd).toEqual([]);
 	});
 });
 
-describe('buku', () => {
-	const dokumen = async (jenis: JenisLaporan) =>
-		sebut(await laporan(jenis)).map((b) => b['Nomor dokumen']);
-
-	test('penerimaan, pengeluaran, penyaluran, dan daftar rusak memuat jenisnya masing-masing', async () => {
-		await skenario();
-
-		expect(await dokumen('penerimaan')).toEqual(['BL-1', 'BL-2', 'BL-3', 'BL-4', 'TF-1', 'TF-1']);
-		// Satu baris per lapisan yang terambil.
-		expect(await dokumen('pengeluaran')).toEqual(['KL-1', 'TF-1', 'TF-1', 'RS-1']);
-		expect(await dokumen('penyaluran')).toEqual(['KL-1']);
-		expect(await dokumen('rusak-usang')).toEqual(['RS-1']);
-	});
-
-	test('total buku sama dengan mutasi di laporan persediaan', async () => {
-		await skenario();
-		const persediaan = totalnya(await laporan('persediaan'));
-
-		expect(totalnya(await laporan('penerimaan'))['Nilai (Rp)']).toBe(persediaan['Masuk (Rp)']);
-		expect(totalnya(await laporan('pengeluaran'))['Nilai (Rp)']).toBe(persediaan['Keluar (Rp)']);
-	});
-
-	test('transfer keluar cakupan tampil sebagai pengeluaran internal dengan unit tujuan', async () => {
-		await beli('BL-1', '2026-03-01', '10', '1000');
-		await pindah('TF-1', '2026-03-02', '4');
-
-		expect(sebut(await laporan('pengeluaran'))).toMatchObject([
-			{
-				Jenis: 'Pengeluaran internal',
-				'Tujuan atau penerima': 'Dinas Contoh B',
-				'Tanggal beli': '2026-03-01',
-				Jumlah: '4.00',
-				'Harga satuan (Rp)': '1000.00',
-				'Nilai (Rp)': '4000.00'
-			}
-		]);
-		await expect(laporan('penerimaan', { dari: '2026-03-02' })).resolves.toMatchObject({
-			baris: []
-		});
-	});
-
-	test('berita acara hanya memuat opname sah di dalam periode', async () => {
+describe('berita acara opname', () => {
+	test('satu dokumen dari opname sah: narasi, tabel, tiga tanda tangan, lampiran', async () => {
 		await beli('BL-1', '2026-03-01', '10', '1000');
 		await opnameSah({}, { 'b-pulpen': '8' }, 'BA-9');
 
-		expect(sebut(await laporan('berita-acara-opname'))).toMatchObject([
+		const t = await laporan('berita-acara-opname');
+
+		expect(t.judul).toEqual([
+			'BERITA ACARA INVENTARISASI FISIK PERSEDIAAN (STOCK OPNAME)',
+			'Nomor : BA-9'
+		]);
+		expect(t.narasi[0]).toContain('Selasa tanggal 30 bulan Juni tahun 2026');
+		expect(sebut(t)).toMatchObject([
 			{
-				'Nomor berita acara': 'BA-9',
-				'Nama barang': 'Pulpen',
-				'Stok buku jumlah': '10.00',
-				'Fisik jumlah': '8.00',
-				'Selisih jumlah': '-2.00',
-				Keterangan: 'Kurang'
+				'Kode Barang': '1.1.7.01.03.01.001',
+				'Nama Barang': 'Alat Tulis',
+				Jumlah: '8.00',
+				'Nilai (Rp)': '8000.00',
+				'Ket.': 'Kurang 2'
 			}
 		]);
-		await expect(
-			laporan('berita-acara-opname', { dari: '2026-07-01', sampai: '2026-12-31' })
-		).resolves.toMatchObject({ baris: [] });
+		expect(t.ttd.map((p) => p.posisi)).toEqual(['kiri', 'kanan', 'tengah']);
+		expect(t.ttd[2].pengantar).toBe('Mengetahui,');
+		expect(sebut(t.lampiran[0])).toMatchObject([
+			{ 'Spesifikasi Nama Barang': 'Pulpen', Jumlah: '8.00', 'Nilai Total (Rp)': '8000.00' }
+		]);
+	});
+
+	test('tanpa opname sah dalam periode, atau hanya di unit bawahnya, kosong', async () => {
+		await beli('BL-1', '2026-03-01', '10', '1000');
+		await opnameSah();
+
+		for (const query of [{ dari: '2026-07-01', sampai: '2026-12-31' }, { unitId: 'u-kuasa-a' }]) {
+			await expect(laporan('berita-acara-opname', query)).resolves.toMatchObject({
+				baris: [],
+				ttd: [],
+				lampiran: []
+			});
+		}
 	});
 });

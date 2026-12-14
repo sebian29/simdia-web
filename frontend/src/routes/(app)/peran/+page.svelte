@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { identitas } from '#lib/identitas.svelte.ts';
 	import { onMount } from 'svelte';
 	import { ambil, api, GalatApi } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.d.ts';
@@ -57,7 +58,7 @@
 	}
 </script>
 
-<svelte:head><title>Peran - SIMDIA</title></svelte:head>
+<svelte:head><title>Peran - {identitas.nama}</title></svelte:head>
 
 <KepalaHalaman judul="Peran" uraian="Kumpulan hak yang diberikan ke akun per unit kerja.">
 	{#snippet aksi()}

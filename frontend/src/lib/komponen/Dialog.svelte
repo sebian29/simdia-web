@@ -21,7 +21,11 @@
 		if (terbuka && !dialog.open) {
 			pembuka = document.activeElement as HTMLElement | null;
 			dialog.showModal();
-			dialog.querySelector<HTMLElement>('.isi :is(input, select, textarea, button)')?.focus();
+			// `data-fokus` dipakai isi yang panjang, supaya dialog tidak terbuka di tengah gulungan.
+			(
+				dialog.querySelector<HTMLElement>('.isi [data-fokus]') ??
+				dialog.querySelector<HTMLElement>('.isi :is(input, select, textarea, button)')
+			)?.focus();
 		} else if (!terbuka && pembuka) {
 			dialog.close();
 			// Pembuka bisa sudah hilang, misalnya tombol di baris yang statusnya berubah.

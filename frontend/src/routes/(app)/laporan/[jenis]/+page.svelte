@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { identitas } from '#lib/identitas.svelte.ts';
 	import { ke } from '#lib/alamat.ts';
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
@@ -13,13 +14,11 @@
 	import KepalaLaporan from '#lib/komponen/KepalaLaporan.svelte';
 	import MenuEkspor from '#lib/komponen/MenuEkspor.svelte';
 	import Paginasi from '#lib/komponen/Paginasi.svelte';
+	import TabelResmi from '#lib/komponen/TabelResmi.svelte';
 	import {
 		INFO_LAPORAN,
-		jumlahKolom,
 		JUDUL_LAPORAN,
 		nilaiSel,
-		tulisSel,
-		uangKolom,
 		type JenisLaporan
 	} from '#lib/laporan.ts';
 	import { NAMA_SEMESTER, rentangSemester, semesterDari } from '#lib/periode.ts';
@@ -146,8 +145,8 @@
 	let ringkasan = $derived(
 		(hasil?.tabel.kolom ?? []).flatMap((k, i) => {
 			const total = hasil!.tabel.total[i];
-			return uangKolom(k) && total
-				? [{ label: k.replace(' (Rp)', ''), nilai: rupiah(total) }]
+			return k.jenis === 'uang' && total
+				? [{ label: k.judul.replace(' (Rp)', ''), nilai: rupiah(total) }]
 				: [];
 		})
 	);
@@ -155,23 +154,46 @@
 	// Berkas selalu memuat seluruh baris, supaya cocok dengan totalnya.
 	function lembar(): Lembar {
 		const { tabel, query } = hasil!;
-		const ubah = (sel: string[]) => sel.map((s, i) => nilaiSel(tabel.kolom[i], s));
+		const bagian = ({ kepala, kolom, baris, total }: Skema['BagianLaporan']) => {
+			const ubah = (sel: string[]) => sel.map((s, i) => nilaiSel(kolom[i].jenis, s));
+			return {
+				kepala,
+				kolom: kolom.map((k) => k.judul),
+				grup: kolom.map((k) => k.grup ?? ''),
+				nomor: true,
+				uang: kolom.map((k) => k.jenis === 'uang'),
+				baris: baris.map(ubah),
+				total: ubah(total)
+			};
+		};
+		const [judul, ...subjudul] = tabel.judul;
 		return {
-			judul: tabel.judul,
+			...bagian(tabel),
+			judul,
+			subjudul,
 			berkas: `${hasil!.jenis} ${query.dari} ${query.sampai}`,
-			kepala: tabel.kepala,
-			kolom: tabel.kolom,
-			uang: tabel.kolom.map(uangKolom),
-			baris: tabel.baris.map(ubah),
-			total: ubah(tabel.total),
-			ttd: tabel.ttd
+			logo: identitas.isi?.logoLaporan,
+			narasi: tabel.narasi,
+			ttd: tabel.ttd,
+			lampiran: tabel.lampiran.map((l) => ({ ...bagian(l), judul: '' }))
 		};
 	}
-
-	const angka = (kolom: string) => uangKolom(kolom) || jumlahKolom(kolom);
 </script>
 
-<svelte:head><title>{judul ?? 'Laporan'} - SIMDIA</title></svelte:head>
+<svelte:head><title>{judul ?? 'Laporan'} - {identitas.nama}</title></svelte:head>
+
+{#snippet tandaTangan(daftar: Skema['TandaTangan'][])}
+	<div class="ttd">
+		{#each daftar as p, n (n)}
+			<div class={p.posisi}>
+				<p>{p.pengantar ?? '\u00a0'}</p>
+				<p>{p.jabatan}</p>
+				<p class="nama">{p.nama}</p>
+				<p>NIP. {p.nip}</p>
+			</div>
+		{/each}
+	</div>
+{/snippet}
 
 <div class="tak-cetak">
 	<p class="remah"><a href={ke('/laporan')}>Laporan</a> <span aria-hidden="true">/</span></p>
@@ -255,18 +277,16 @@
 			</div>
 			{#each ringkasan as r (r.label)}
 				<div class="kartu">
-					<dt>Total {r.label.toLowerCase()}</dt>
+					<dt>{r.label.toLowerCase().includes('total') ? r.label : `Total ${r.label.toLowerCase()}`}</dt>
 					<dd>{r.nilai}</dd>
 				</div>
 			{/each}
 		</dl>
 
-		<p class="tak-cetak catatan">
-			Susunan kolom belum dicocokkan dengan lampiran Permendagri 47/2021.
-		</p>
+		<article class="kertas" aria-label={judul}>
+			<KepalaLaporan judul={t.judul} kepala={t.kepala} logo={identitas.isi?.logoLaporan} />
 
-		<article class="kertas" aria-label={t.judul}>
-			<KepalaLaporan judul={t.judul} kepala={t.kepala} />
+			{#each t.narasi as paragraf, i (i)}<p class="narasi">{paragraf}</p>{/each}
 
 			{#if !t.baris.length}
 				<p>Tidak ada data pada periode ini.</p>
@@ -281,37 +301,7 @@
 					/>
 					<small>Cetak dan ekspor selalu memuat seluruh baris.</small>
 				</div>
-				<!-- Bisa difokus supaya tabel lebar dapat digeser dengan papan ketik. -->
-				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-				<div class="gulung" role="region" aria-label="Tabel {t.judul}" tabindex="0">
-					<table aria-label={t.judul}>
-						<thead>
-							<tr>
-								{#each t.kolom as k (k)}
-									<th scope="col" class:angka={angka(k)}>{k}</th>
-								{/each}
-							</tr>
-						</thead>
-						<tbody>
-							{#each t.baris as sel, n (n)}
-								<tr class:luar={!terlihat.has(n)}>
-									{#each sel as s, i (i)}
-										<td class:angka={angka(t.kolom[i])}>{tulisSel(t.kolom[i], s)}</td>
-									{/each}
-								</tr>
-							{/each}
-						</tbody>
-						{#if t.total.length}
-							<tfoot>
-								<tr>
-									{#each t.total as s, i (i)}
-										<td class:angka={angka(t.kolom[i])}>{tulisSel(t.kolom[i], s)}</td>
-									{/each}
-								</tr>
-							</tfoot>
-						{/if}
-					</table>
-				</div>
+				<TabelResmi nama={judul!} bagian={t} {terlihat} />
 				<Paginasi
 					judul="Baris laporan"
 					halaman={tampil.halaman}
@@ -326,15 +316,20 @@
 				/>
 			{/if}
 
-			<div class="ttd">
-				{#each t.ttd as p, n (n)}
-					<div>
-						<p>{p.jabatan}</p>
-						<p class="nama">{p.nama}</p>
-						<p>NIP {p.nip}</p>
-					</div>
-				{/each}
-			</div>
+			{#if t.ttd.length}{@render tandaTangan(t.ttd)}{/if}
+
+			{#each t.lampiran as l, n (n)}
+				<section class="lampiran" aria-label="Lampiran {n + 1}">
+					<dl>
+						{#each Object.entries(l.kepala) as [label, isi] (label)}
+							<dt>{label}</dt>
+							<dd>{isi}</dd>
+						{/each}
+					</dl>
+					<TabelResmi nama="Lampiran {n + 1}" bagian={l} />
+					{@render tandaTangan(t.ttd)}
+				</section>
+			{/each}
 		</article>
 	{/if}
 {/if}
@@ -481,10 +476,6 @@
 		overflow-wrap: anywhere;
 	}
 
-	.catatan {
-		color: var(--teks-redup);
-	}
-
 	.kosong {
 		display: grid;
 		justify-items: center;
@@ -515,63 +506,32 @@
 		color: var(--teks-redup);
 	}
 
-	@media screen {
-		tr.luar {
-			display: none;
-		}
-	}
-
-	.gulung {
-		overflow-x: auto;
-	}
-
-	table {
-		width: 100%;
-		border-collapse: collapse;
-		font-size: 0.875rem;
-	}
-
-	th,
-	td {
-		padding: 0.375rem 0.5rem;
-		text-align: left;
-		vertical-align: top;
-		border: 1px solid var(--garis-kuat);
-	}
-
-	th {
-		background: var(--permukaan-redup);
-	}
-
-	.angka {
-		text-align: right;
-		font-variant-numeric: tabular-nums;
-	}
-
-	td.angka {
-		white-space: nowrap;
-	}
-
-	tfoot td {
-		font-weight: 700;
+	.narasi {
+		max-width: 60rem;
+		margin: 0 0 0.5rem;
 	}
 
 	.ttd {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: space-between;
-		gap: 2rem;
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 1.5rem 2rem;
 		margin-top: 2rem;
+		text-align: center;
 		break-inside: avoid;
 	}
 
-	.ttd > div {
-		min-width: 14rem;
-		text-align: center;
+	.ttd .kanan {
+		grid-column: 2;
+	}
+
+	/* "Mengetahui" berada di baris sendiri, di bawah kedua pihak. */
+	.ttd .tengah {
+		grid-column: 1 / -1;
 	}
 
 	.ttd p {
 		margin: 0;
+		overflow-wrap: anywhere;
 	}
 
 	.ttd .nama {
@@ -580,37 +540,28 @@
 		text-decoration: underline;
 	}
 
+	.lampiran {
+		margin-top: 2rem;
+		padding-top: 1.5rem;
+		border-top: 1px dashed var(--garis-kuat);
+		break-before: page;
+	}
+
+	.lampiran dl {
+		display: grid;
+		grid-template-columns: max-content minmax(0, 1fr);
+		gap: 0.125rem 1rem;
+	}
+
+	.lampiran dd {
+		margin: 0;
+	}
+
 	@media print {
 		.kertas {
 			padding: 0;
 			border: 0;
 			box-shadow: none;
-		}
-
-		.gulung {
-			overflow: visible;
-		}
-
-		table {
-			font-size: 8pt;
-		}
-
-		th,
-		td {
-			padding: 2pt 3pt;
-		}
-
-		td.angka {
-			white-space: normal;
-		}
-
-		tr {
-			break-inside: avoid;
-		}
-
-		/* Total hanya sekali di akhir, tidak diulang di tiap halaman. */
-		tfoot {
-			display: table-row-group;
 		}
 	}
 </style>

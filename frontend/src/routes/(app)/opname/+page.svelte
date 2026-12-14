@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { identitas } from '#lib/identitas.svelte.ts';
 	import { ke } from '#lib/alamat.ts';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -96,7 +97,7 @@
 	}
 </script>
 
-<svelte:head><title>Stock opname - SIMDIA</title></svelte:head>
+<svelte:head><title>Stock opname - {identitas.nama}</title></svelte:head>
 
 <KepalaHalaman
 	judul="Stock opname"

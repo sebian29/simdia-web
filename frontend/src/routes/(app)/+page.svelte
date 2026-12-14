@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { identitas } from '#lib/identitas.svelte.ts';
 	import { ke } from '#lib/alamat.ts';
 	import { onMount } from 'svelte';
 	import { dariSen, keSen, rupiah, tulisJumlah } from '#lib/angka.ts';
@@ -84,7 +85,7 @@
 	});
 </script>
 
-<svelte:head><title>Beranda - SIMDIA</title></svelte:head>
+<svelte:head><title>Beranda - {identitas.nama}</title></svelte:head>
 
 <KepalaHalaman judul="Beranda" uraian="Ringkasan persediaan barang pakai habis." />
 

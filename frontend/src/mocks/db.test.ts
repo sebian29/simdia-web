@@ -32,7 +32,8 @@ test('hak tiap peran mengikuti matriks induk', () => {
 		'transaksi:baca',
 		'opname:baca',
 		'laporan:baca',
-		'audit:baca'
+		'audit:baca',
+		'tutupbuku:baca'
 	];
 	const pengurusUnit = [
 		'unit:baca',
@@ -45,7 +46,9 @@ test('hak tiap peran mengikuti matriks induk', () => {
 		'opname:baca',
 		'opname:kelola',
 		'laporan:baca',
-		'laporan:ekspor'
+		'laporan:ekspor',
+		'tutupbuku:baca',
+		'tutupbuku:ajukan'
 	];
 	const harapan: Record<string, string[]> = {
 		ADMINISTRATOR: [
@@ -58,9 +61,10 @@ test('hak tiap peran mengikuti matriks induk', () => {
 			'kodefikasi:kelola',
 			'barang:baca',
 			'barang:kelola',
-			'audit:baca'
+			'audit:baca',
+			'pengaturan:kelola'
 		],
-		PENGURUS_PENGELOLA: [...baca, 'periode:kelola', 'laporan:ekspor'],
+		PENGURUS_PENGELOLA: [...baca, 'periode:kelola', 'laporan:ekspor', 'tutupbuku:sahkan'],
 		PENGURUS_PENGGUNA: pengurusUnit,
 		PENGURUS_PEMBANTU: pengurusUnit,
 		PIMPINAN: [
@@ -69,7 +73,9 @@ test('hak tiap peran mengikuti matriks induk', () => {
 			'transaksi:baca',
 			'opname:baca',
 			'laporan:baca',
-			'laporan:ekspor'
+			'laporan:ekspor',
+			'tutupbuku:baca',
+			'tutupbuku:setujui'
 		],
 		AUDITOR: [...baca, 'laporan:ekspor']
 	};

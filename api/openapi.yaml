@@ -40,7 +40,7 @@ info:
     ### Batas pemberian hak
     "Administrator pusat" adalah pemegang `peran:kelola` di unit puncak; ia boleh memberi dan mencabut peran apa pun.
     Hak administratif: `pengguna:baca`, `pengguna:kelola`, `peran:kelola`, `unit:kelola`, `kodefikasi:kelola`,
-    `audit:baca`, `periode:kelola`. Selain administrator pusat:
+    `audit:baca`, `periode:kelola`, `pengaturan:kelola`. Selain administrator pusat:
     - Peran hanya boleh diberikan atau dicabut pada satu unit bila setiap hak administratif di dalamnya juga
       dimiliki pelaku di unit itu. Hak operasional tidak membatasi.
     - Pengguna yang memiliki hak administratif di unit tempat pelaku tidak memilikinya tidak boleh disetujui,
@@ -84,6 +84,15 @@ info:
     pembatalan: nomor dan tanggal dokumen hanya disebut bila pemanggil boleh membaca transaksinya
     (`transaksi:baca` di unit asal atau tujuan); selain itu disebut "dokumen di unit lain", tanpa jumlah stok.
 
+    ## Tutup buku
+    Tutup buku adalah satu unit pada satu tahun, disetujui tiga tahap: diajukan (`tutupbuku:ajukan`), disetujui
+    Pengguna Barang (`tutupbuku:setujui`), disahkan Pengelola (`tutupbuku:sahkan`). Syarat pengajuan: kedua
+    semester tahun itu TERTUTUP, dan bila unit punya dokumen sebelum tahun itu maka tahun sebelumnya sudah
+    DISAHKAN (422 `TUTUP_BUKU_BELUM_SIAP`). Pengaju tidak boleh menyetujui atau mengesahkan pengajuannya
+    sendiri (403 `TIDAK_BERHAK`). Selama menunggu atau sesudah disahkan, semester tahun itu tidak bisa dibuka
+    (409 `STATUS_TIDAK_SESUAI`). `saldo` adalah potret saldo akhir per 31 Desember; sesudah DISAHKAN itulah
+    saldo awal tahun berikutnya. Tidak ada dokumen SALDO_AWAL baru.
+
     ## Daftar berhalaman
     Parameter `halaman` (mulai 1), `ukuran`, dan `cari`; balasan `{data, total}` dengan `total` = jumlah
     seluruh baris yang cocok.
@@ -122,6 +131,7 @@ info:
     | 422 | `SEMESTER_BELUM_BERAKHIR` | Semester baru bisa ditutup sesudah hari terakhirnya |
     | 422 | `KOREKSI_OPNAME` | Koreksi hasil stock opname tidak bisa dibatalkan sendiri |
     | 422 | `IMPOR_DITOLAK` | Seluruh impor ditolak; `errors` memuat `baris[n]` yang bermasalah |
+    | 422 | `TUTUP_BUKU_BELUM_SIAP` | Syarat tutup buku tahunan belum terpenuhi |
     | 422 | `TOKEN_TIDAK_SAH` | Tautan reset salah, sudah dipakai, atau kedaluwarsa |
     | 429 | `TERLALU_BANYAK_PERCOBAAN` | Lebih dari 5 percobaan masuk gagal dalam 15 menit |
 
@@ -146,6 +156,8 @@ tags:
   - name: periode
   - name: laporan
   - name: audit
+  - name: identitas
+  - name: tutup-buku
 
 paths:
   /api/auth/csrf:
@@ -1409,6 +1421,196 @@ paths:
         '401': { $ref: '#/components/responses/Galat401' }
         '403': { $ref: '#/components/responses/Galat403' }
 
+  /api/identitas:
+    get:
+      tags: [identitas]
+      operationId: ambilIdentitas
+      summary: Nama, logo, dan keterangan aplikasi (terbuka, dipakai halaman masuk)
+      security: []
+      responses:
+        '200':
+          description: Identitas saat ini
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Identitas' }
+    put:
+      tags: [identitas]
+      operationId: simpanIdentitas
+      summary: Mengganti identitas aplikasi
+      x-hak: ['pengaturan:kelola']
+      security:
+        - sesi: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Identitas' }
+      responses:
+        '200':
+          description: Identitas tersimpan
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Identitas' }
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+
+  /api/tutup-buku:
+    get:
+      tags: [tutup-buku]
+      operationId: daftarTutupBuku
+      summary: Pengajuan tutup buku dalam cakupan, tahun terbaru lebih dulu
+      x-hak: ['tutupbuku:baca']
+      responses:
+        '200':
+          description: Daftar pengajuan tanpa rincian saldo
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/TutupBuku' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+    post:
+      tags: [tutup-buku]
+      operationId: ajukanTutupBuku
+      summary: Mengajukan tutup buku satu unit satu tahun; yang DITOLAK boleh diajukan lagi
+      x-hak: ['tutupbuku:ajukan']
+      security:
+        - sesi: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TutupBukuInput' }
+      responses:
+        '201':
+          description: Pengajuan MENUNGGU_PENGGUNA
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TutupBuku' }
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '409': { $ref: '#/components/responses/Galat409' }
+        '422': { $ref: '#/components/responses/Galat422' }
+
+  /api/tutup-buku/syarat:
+    get:
+      tags: [tutup-buku]
+      operationId: syaratTutupBuku
+      summary: Hal yang masih kurang sebelum unit boleh mengajukan
+      x-hak: ['tutupbuku:baca']
+      parameters:
+        - name: unitId
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+        - name: tahun
+          in: query
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Kosong berarti siap diajukan
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SyaratTutupBuku' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+
+  /api/tutup-buku/{id}:
+    get:
+      tags: [tutup-buku]
+      operationId: ambilTutupBuku
+      summary: Satu pengajuan beserta potret saldonya
+      x-hak: ['tutupbuku:baca']
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: Pengajuan
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TutupBuku' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '404': { $ref: '#/components/responses/Galat404' }
+
+  /api/tutup-buku/{id}/setujui:
+    post:
+      tags: [tutup-buku]
+      operationId: setujuiTutupBuku
+      summary: Tahap kedua, oleh Pengguna Barang
+      x-hak: ['tutupbuku:setujui']
+      security:
+        - sesi: []
+          csrf: []
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: MENUNGGU_PENGELOLA
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TutupBuku' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '404': { $ref: '#/components/responses/Galat404' }
+        '409': { $ref: '#/components/responses/Galat409' }
+
+  /api/tutup-buku/{id}/sahkan:
+    post:
+      tags: [tutup-buku]
+      operationId: sahkanTutupBuku
+      summary: Tahap akhir, oleh Pengurus Barang Pengelola
+      x-hak: ['tutupbuku:sahkan']
+      security:
+        - sesi: []
+          csrf: []
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: DISAHKAN
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TutupBuku' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '404': { $ref: '#/components/responses/Galat404' }
+        '409': { $ref: '#/components/responses/Galat409' }
+
+  /api/tutup-buku/{id}/tolak:
+    post:
+      tags: [tutup-buku]
+      operationId: tolakTutupBuku
+      summary: Menolak dengan alasan, oleh pemegang hak tahap yang sedang menunggu
+      x-hak: ['tutupbuku:setujui', 'tutupbuku:sahkan']
+      security:
+        - sesi: []
+          csrf: []
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AlasanInput' }
+      responses:
+        '200':
+          description: DITOLAK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TutupBuku' }
+        '400': { $ref: '#/components/responses/Galat400' }
+        '401': { $ref: '#/components/responses/Galat401' }
+        '403': { $ref: '#/components/responses/Galat403' }
+        '404': { $ref: '#/components/responses/Galat404' }
+        '409': { $ref: '#/components/responses/Galat409' }
+
 components:
   securitySchemes:
     sesi:
@@ -1536,6 +1738,11 @@ components:
         - 'laporan:baca'
         - 'laporan:ekspor'
         - 'audit:baca'
+        - 'pengaturan:kelola'
+        - 'tutupbuku:baca'
+        - 'tutupbuku:ajukan'
+        - 'tutupbuku:setujui'
+        - 'tutupbuku:sahkan'
 
     PeranUnit:
       type: object
@@ -1691,6 +1898,7 @@ components:
         jabatan: { type: string }
         nama: { type: string }
         nip: { type: string }
+        pangkat: { type: string, description: 'Pangkat/golongan, dicetak pada berita acara' }
     Unit:
       type: object
       required: [id, parentId, jenis, kodeLokasi, nama, punyaGudang, pejabat, aktif]
@@ -1859,6 +2067,10 @@ components:
         nomorDokumen: { type: string, minLength: 1 }
         sumber: { type: string }
         keterangan: { type: string }
+        namaDokumen: { type: string, description: 'Jenis dokumen sumber, misalnya Kuitansi atau BAST' }
+        sppbNomor: { type: string, description: Surat permintaan barang, untuk PENYALURAN }
+        sppbTanggal: { type: string, format: date }
+        statusPenggunaan: { type: string, description: Untuk RUSAK_USANG, dicetak pada Daftar BMD }
 
     TransaksiItemInput:
       type: object
@@ -2036,6 +2248,10 @@ components:
           type: string
           enum: [DRAF, SAH, BATAL]
         alasanBatal: { type: string, description: Hanya pada opname BATAL }
+        tempat: { type: string }
+        petugas:
+          $ref: '#/components/schemas/Pejabat'
+          description: Petugas kedua pada berita acara
         item:
           type: array
           items: { $ref: '#/components/schemas/OpnameItem' }
@@ -2067,6 +2283,8 @@ components:
       required: [nomorBa]
       properties:
         nomorBa: { type: string, minLength: 1 }
+        tempat: { type: string, description: Tempat pemeriksaan, dicetak pada berita acara }
+        petugas: { $ref: '#/components/schemas/Pejabat' }
 
     Periode:
       type: object
@@ -2097,19 +2315,37 @@ components:
 
     JenisLaporan:
       type: string
-      enum: [penerimaan, pengeluaran, penyaluran, kartu-barang, rusak-usang, persediaan, berita-acara-opname]
-    TabelLaporan:
+      enum: [penerimaan, pengeluaran, penyaluran, kartu-barang, rusak-usang, daftar-rusak, persediaan, mutasi, berita-acara-opname]
+    KolomLaporan:
       type: object
-      required: [judul, kepala, kolom, baris, total, ttd]
+      required: [judul, jenis]
       properties:
         judul: { type: string }
+        grup: { type: string, description: Judul gabungan di atas kolom-kolom berurutan yang sama }
+        jenis:
+          type: string
+          enum: [teks, uang, jumlah]
+          description: uang dan jumlah berisi string desimal dua angka atau string kosong
+    TandaTangan:
+      type: object
+      required: [posisi, jabatan, nama, nip]
+      properties:
+        posisi: { type: string, enum: [kiri, tengah, kanan] }
+        pengantar: { type: string, description: 'Baris di atas jabatan, misalnya Mengetahui atau tempat dan tanggal' }
+        jabatan: { type: string }
+        nama: { type: string }
+        nip: { type: string }
+    BagianLaporan:
+      type: object
+      required: [kepala, kolom, baris, total]
+      properties:
         kepala:
           type: object
-          description: Label ke isi, misalnya SKPD dan periode; urutan isian dipertahankan
+          description: Label ke isi; urutan isian dipertahankan
           additionalProperties: { type: string }
         kolom:
           type: array
-          items: { type: string }
+          items: { $ref: '#/components/schemas/KolomLaporan' }
         baris:
           type: array
           description: Tiap baris sepanjang kolom
@@ -2120,9 +2356,103 @@ components:
           type: array
           description: Baris total sepanjang kolom; kosong bila tidak ada total
           items: { type: string }
-        ttd:
+    TabelLaporan:
+      description: Bentuk satu format lampiran Permendagri 47/2021
+      allOf:
+        - $ref: '#/components/schemas/BagianLaporan'
+        - type: object
+          required: [judul, narasi, ttd, lampiran]
+          properties:
+            judul:
+              type: array
+              description: Baris judul, yang pertama nama format
+              items: { type: string }
+            narasi:
+              type: array
+              description: Paragraf sebelum tabel (berita acara)
+              items: { type: string }
+            ttd:
+              type: array
+              items: { $ref: '#/components/schemas/TandaTangan' }
+            lampiran:
+              type: array
+              description: Halaman lampiran; memakai tanda tangan yang sama
+              items: { $ref: '#/components/schemas/BagianLaporan' }
+
+    Identitas:
+      type: object
+      required: [namaAplikasi, keterangan, provinsi, kabupatenKota, tempat, logoSitus, logoLaporan, latarMasuk]
+      properties:
+        namaAplikasi: { type: string, minLength: 1, maxLength: 40 }
+        keterangan: { type: string, maxLength: 400, description: Penjelasan di halaman masuk }
+        provinsi: { type: string, maxLength: 80 }
+        kabupatenKota: { type: string, maxLength: 80 }
+        tempat: { type: string, maxLength: 80, description: Tempat tanda tangan laporan }
+        logoSitus:
+          type: [string, 'null']
+          maxLength: 400000
+          description: Data URL PNG, JPEG, atau WebP
+        logoLaporan: { type: [string, 'null'], maxLength: 400000 }
+        latarMasuk: { type: [string, 'null'], maxLength: 1500000 }
+
+    StatusTutupBuku:
+      type: string
+      enum: [MENUNGGU_PENGGUNA, MENUNGGU_PENGELOLA, DISAHKAN, DITOLAK]
+    RiwayatTutupBuku:
+      type: object
+      required: [waktu, pelaku, aksi]
+      properties:
+        waktu: { type: string, format: date-time }
+        pelaku: { type: string }
+        aksi: { type: string, enum: [DIAJUKAN, DISETUJUI, DISAHKAN, DITOLAK] }
+        catatan: { type: string }
+    SaldoTutupBuku:
+      type: object
+      required: [barangId, barangNama, satuanDasar, qty, nilai, lapisan]
+      properties:
+        barangId: { $ref: '#/components/schemas/Id' }
+        barangNama: { type: string }
+        satuanDasar: { type: string }
+        qty: { $ref: '#/components/schemas/Jumlah' }
+        nilai: { $ref: '#/components/schemas/Uang' }
+        lapisan:
           type: array
-          items: { $ref: '#/components/schemas/Pejabat' }
+          items: { $ref: '#/components/schemas/Alokasi' }
+    TutupBuku:
+      type: object
+      required: [id, unitId, unitNama, tahun, status, jumlahBarang, nilai, riwayat, tindakan]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        unitId: { $ref: '#/components/schemas/Id' }
+        unitNama: { type: string }
+        tahun: { type: integer }
+        status: { $ref: '#/components/schemas/StatusTutupBuku' }
+        jumlahBarang: { type: integer, minimum: 0 }
+        nilai: { $ref: '#/components/schemas/Uang' }
+        riwayat:
+          type: array
+          items: { $ref: '#/components/schemas/RiwayatTutupBuku' }
+        tindakan:
+          type: array
+          description: Yang boleh dilakukan pemanggil sekarang
+          items: { type: string, enum: [setujui, sahkan, tolak] }
+        saldo:
+          type: array
+          description: Hanya pada GET satu pengajuan
+          items: { $ref: '#/components/schemas/SaldoTutupBuku' }
+    TutupBukuInput:
+      type: object
+      required: [unitId, tahun]
+      properties:
+        unitId: { $ref: '#/components/schemas/Id' }
+        tahun: { type: integer }
+    SyaratTutupBuku:
+      type: object
+      required: [kurang]
+      properties:
+        kurang:
+          type: array
+          items: { type: string }
 
     Audit:
       type: object

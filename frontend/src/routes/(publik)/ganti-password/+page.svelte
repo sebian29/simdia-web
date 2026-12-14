@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { identitas } from '#lib/identitas.svelte.ts';
 	import { jalurAplikasi, ke } from '#lib/alamat.ts';
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -51,7 +52,7 @@
 	}
 </script>
 
-<svelte:head><title>Ganti password - SIMDIA</title></svelte:head>
+<svelte:head><title>Ganti password - {identitas.nama}</title></svelte:head>
 
 <h1>Ganti password</h1>
 

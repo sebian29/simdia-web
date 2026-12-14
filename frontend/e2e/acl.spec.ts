@@ -184,12 +184,12 @@ test('tabel menampilkan keadaan memuat, galat, dan kosong', async ({ page }) => 
 test('tabel berpindah halaman', async ({ page }) => {
 	await masuk(page, 'admin@contoh.test');
 	await page.evaluate(() => {
-		const data = JSON.parse(localStorage.getItem('simdia.mock.v4')!);
+		const data = JSON.parse(localStorage.getItem('simdia.mock.v5')!);
 		const contoh = data.pengguna[0];
 		for (let i = 10; i < 30; i++) {
 			data.pengguna.push({ ...contoh, id: `p-${i}`, nama: `Zulu ${i}`, email: `z${i}@contoh.test` });
 		}
-		localStorage.setItem('simdia.mock.v4', JSON.stringify(data));
+		localStorage.setItem('simdia.mock.v5', JSON.stringify(data));
 	});
 	await page.goto('/pengguna');
 	const halaman = page.getByRole('navigation', { name: 'Halaman Daftar pengguna' });

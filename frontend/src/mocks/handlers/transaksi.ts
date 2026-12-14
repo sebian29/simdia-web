@@ -206,6 +206,10 @@ function susun(
 				: null,
 		nomorDokumen: cekWajib(nomorDokumen)
 	};
+	// Keterangan tambahan yang dicetak pada laporan, hanya untuk jenis yang memakainya.
+	const sppbNomor = jenis === 'PENYALURAN' ? teks(isi.sppbNomor) : '';
+	const sppbTanggal = jenis === 'PENYALURAN' ? teks(isi.sppbTanggal) : '';
+	if (sppbTanggal && !tanggalSah(sppbTanggal)) salah.sppbTanggal = 'Tanggal tidak sah';
 
 	const keluar = jenis === 'PENYALURAN' || jenis === 'TRANSFER';
 	const unitTujuanId = keluar ? teks(isi.unitTujuanId) : '';
@@ -356,7 +360,11 @@ function susun(
 		unitTujuanId,
 		penerima,
 		sumber: teks(isi.sumber),
-		keterangan: teks(isi.keterangan)
+		keterangan: teks(isi.keterangan),
+		namaDokumen: teks(isi.namaDokumen),
+		sppbNomor,
+		sppbTanggal,
+		statusPenggunaan: jenis === 'RUSAK_USANG' ? teks(isi.statusPenggunaan) : ''
 	};
 	return {
 		id: crypto.randomUUID(),

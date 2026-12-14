@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { identitas } from '#lib/identitas.svelte.ts';
 	import { ke } from '#lib/alamat.ts';
 	import { page } from '$app/state';
 	import { ambil, api } from '#lib/api/client.ts';
@@ -19,7 +20,7 @@
 	}
 </script>
 
-<svelte:head><title>Reset password - SIMDIA</title></svelte:head>
+<svelte:head><title>Reset password - {identitas.nama}</title></svelte:head>
 
 <h1>Reset password</h1>
 

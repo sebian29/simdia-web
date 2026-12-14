@@ -869,6 +869,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/identitas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Nama, logo, dan keterangan aplikasi (terbuka, dipakai halaman masuk) */
+        get: operations["ambilIdentitas"];
+        /** Mengganti identitas aplikasi */
+        put: operations["simpanIdentitas"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tutup-buku": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pengajuan tutup buku dalam cakupan, tahun terbaru lebih dulu */
+        get: operations["daftarTutupBuku"];
+        put?: never;
+        /** Mengajukan tutup buku satu unit satu tahun; yang DITOLAK boleh diajukan lagi */
+        post: operations["ajukanTutupBuku"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tutup-buku/syarat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hal yang masih kurang sebelum unit boleh mengajukan */
+        get: operations["syaratTutupBuku"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tutup-buku/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Satu pengajuan beserta potret saldonya */
+        get: operations["ambilTutupBuku"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tutup-buku/{id}/setujui": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tahap kedua, oleh Pengguna Barang */
+        post: operations["setujuiTutupBuku"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tutup-buku/{id}/sahkan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tahap akhir, oleh Pengurus Barang Pengelola */
+        post: operations["sahkanTutupBuku"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tutup-buku/{id}/tolak": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Menolak dengan alasan, oleh pemegang hak tahap yang sedang menunggu */
+        post: operations["tolakTutupBuku"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -894,7 +1015,7 @@ export interface components {
             };
         };
         /** @enum {string} */
-        Hak: "pengguna:baca" | "pengguna:kelola" | "peran:kelola" | "unit:baca" | "unit:kelola" | "kodefikasi:baca" | "kodefikasi:kelola" | "barang:baca" | "barang:kelola" | "transaksi:baca" | "transaksi:buat" | "transaksi:batalkan" | "opname:baca" | "opname:kelola" | "periode:kelola" | "laporan:baca" | "laporan:ekspor" | "audit:baca";
+        Hak: "pengguna:baca" | "pengguna:kelola" | "peran:kelola" | "unit:baca" | "unit:kelola" | "kodefikasi:baca" | "kodefikasi:kelola" | "barang:baca" | "barang:kelola" | "transaksi:baca" | "transaksi:buat" | "transaksi:batalkan" | "opname:baca" | "opname:kelola" | "periode:kelola" | "laporan:baca" | "laporan:ekspor" | "audit:baca" | "pengaturan:kelola" | "tutupbuku:baca" | "tutupbuku:ajukan" | "tutupbuku:setujui" | "tutupbuku:sahkan";
         PeranUnit: {
             kode: string;
             unitId: components["schemas"]["Id"];
@@ -999,6 +1120,8 @@ export interface components {
             jabatan: string;
             nama: string;
             nip: string;
+            /** @description Pangkat/golongan, dicetak pada berita acara */
+            pangkat?: string;
         };
         Unit: {
             id: components["schemas"]["Id"];
@@ -1118,6 +1241,14 @@ export interface components {
             nomorDokumen: string;
             sumber?: string;
             keterangan?: string;
+            /** @description Jenis dokumen sumber, misalnya Kuitansi atau BAST */
+            namaDokumen?: string;
+            /** @description Surat permintaan barang */
+            sppbNomor?: string;
+            /** Format: date */
+            sppbTanggal?: string;
+            /** @description Untuk RUSAK_USANG */
+            statusPenggunaan?: string;
         };
         TransaksiItemInput: {
             barangId: components["schemas"]["Id"];
@@ -1243,6 +1374,9 @@ export interface components {
             status: "DRAF" | "SAH" | "BATAL";
             /** @description Hanya pada opname BATAL */
             alasanBatal?: string;
+            tempat?: string;
+            /** @description Petugas kedua pada berita acara */
+            petugas?: components["schemas"]["Pejabat"];
             item: components["schemas"]["OpnameItem"][];
         };
         OpnameInput: {
@@ -1261,6 +1395,9 @@ export interface components {
         };
         SahkanInput: {
             nomorBa: string;
+            /** @description Tempat pemeriksaan */
+            tempat?: string;
+            petugas?: components["schemas"]["Pejabat"];
         };
         Periode: {
             unitId: components["schemas"]["Id"];
@@ -1283,19 +1420,98 @@ export interface components {
             alasan: string;
         };
         /** @enum {string} */
-        JenisLaporan: "penerimaan" | "pengeluaran" | "penyaluran" | "kartu-barang" | "rusak-usang" | "persediaan" | "berita-acara-opname";
-        TabelLaporan: {
+        JenisLaporan: "penerimaan" | "pengeluaran" | "penyaluran" | "kartu-barang" | "rusak-usang" | "daftar-rusak" | "persediaan" | "mutasi" | "berita-acara-opname";
+        KolomLaporan: {
             judul: string;
-            /** @description Label ke isi, misalnya SKPD dan periode; urutan isian dipertahankan */
+            /** @description Judul gabungan di atas kolom-kolom berurutan yang sama */
+            grup?: string;
+            /**
+             * @description uang dan jumlah berisi string desimal dua angka atau string kosong
+             * @enum {string}
+             */
+            jenis: "teks" | "uang" | "jumlah";
+        };
+        TandaTangan: {
+            /** @enum {string} */
+            posisi: "kiri" | "tengah" | "kanan";
+            /** @description Baris di atas jabatan, misalnya Mengetahui atau tempat dan tanggal */
+            pengantar?: string;
+            jabatan: string;
+            nama: string;
+            nip: string;
+        };
+        BagianLaporan: {
+            /** @description Label ke isi; urutan isian dipertahankan */
             kepala: {
                 [key: string]: string;
             };
-            kolom: string[];
+            kolom: components["schemas"]["KolomLaporan"][];
             /** @description Tiap baris sepanjang kolom */
             baris: string[][];
             /** @description Baris total sepanjang kolom; kosong bila tidak ada total */
             total: string[];
-            ttd: components["schemas"]["Pejabat"][];
+        };
+        /** @description Bentuk satu format lampiran Permendagri 47/2021 */
+        TabelLaporan: components["schemas"]["BagianLaporan"] & {
+            /** @description Baris judul, yang pertama nama format */
+            judul: string[];
+            /** @description Paragraf sebelum tabel (berita acara) */
+            narasi: string[];
+            ttd: components["schemas"]["TandaTangan"][];
+            /** @description Halaman lampiran; memakai tanda tangan yang sama */
+            lampiran: components["schemas"]["BagianLaporan"][];
+        };
+        Identitas: {
+            namaAplikasi: string;
+            /** @description Penjelasan di halaman masuk */
+            keterangan: string;
+            provinsi: string;
+            kabupatenKota: string;
+            /** @description Tempat tanda tangan laporan */
+            tempat: string;
+            /** @description Data URL PNG, JPEG, atau WebP */
+            logoSitus: string | null;
+            logoLaporan: string | null;
+            latarMasuk: string | null;
+        };
+        /** @enum {string} */
+        StatusTutupBuku: "MENUNGGU_PENGGUNA" | "MENUNGGU_PENGELOLA" | "DISAHKAN" | "DITOLAK";
+        RiwayatTutupBuku: {
+            /** Format: date-time */
+            waktu: string;
+            pelaku: string;
+            /** @enum {string} */
+            aksi: "DIAJUKAN" | "DISETUJUI" | "DISAHKAN" | "DITOLAK";
+            catatan?: string;
+        };
+        SaldoTutupBuku: {
+            barangId: components["schemas"]["Id"];
+            barangNama: string;
+            satuanDasar: string;
+            qty: components["schemas"]["Jumlah"];
+            nilai: components["schemas"]["Uang"];
+            lapisan: components["schemas"]["Alokasi"][];
+        };
+        TutupBuku: {
+            id: components["schemas"]["Id"];
+            unitId: components["schemas"]["Id"];
+            unitNama: string;
+            tahun: number;
+            status: components["schemas"]["StatusTutupBuku"];
+            jumlahBarang: number;
+            nilai: components["schemas"]["Uang"];
+            riwayat: components["schemas"]["RiwayatTutupBuku"][];
+            /** @description Yang boleh dilakukan pemanggil sekarang */
+            tindakan: ("setujui" | "sahkan" | "tolak")[];
+            /** @description Hanya pada GET satu pengajuan */
+            saldo?: components["schemas"]["SaldoTutupBuku"][];
+        };
+        TutupBukuInput: {
+            unitId: components["schemas"]["Id"];
+            tahun: number;
+        };
+        SyaratTutupBuku: {
+            kurang: string[];
         };
         Audit: {
             id: components["schemas"]["Id"];
@@ -2780,6 +2996,237 @@ export interface operations {
             };
             401: components["responses"]["Galat401"];
             403: components["responses"]["Galat403"];
+        };
+    };
+    ambilIdentitas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Identitas saat ini */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Identitas"];
+                };
+            };
+        };
+    };
+    simpanIdentitas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Identitas"];
+            };
+        };
+        responses: {
+            /** @description Identitas tersimpan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Identitas"];
+                };
+            };
+            400: components["responses"]["Galat400"];
+            401: components["responses"]["Galat401"];
+            403: components["responses"]["Galat403"];
+        };
+    };
+    daftarTutupBuku: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daftar pengajuan tanpa rincian saldo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TutupBuku"][];
+                };
+            };
+            401: components["responses"]["Galat401"];
+            403: components["responses"]["Galat403"];
+        };
+    };
+    ajukanTutupBuku: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TutupBukuInput"];
+            };
+        };
+        responses: {
+            /** @description Pengajuan MENUNGGU_PENGGUNA */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TutupBuku"];
+                };
+            };
+            400: components["responses"]["Galat400"];
+            401: components["responses"]["Galat401"];
+            403: components["responses"]["Galat403"];
+            409: components["responses"]["Galat409"];
+            422: components["responses"]["Galat422"];
+        };
+    };
+    syaratTutupBuku: {
+        parameters: {
+            query: {
+                unitId: components["schemas"]["Id"];
+                tahun: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kosong berarti siap diajukan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyaratTutupBuku"];
+                };
+            };
+            401: components["responses"]["Galat401"];
+            403: components["responses"]["Galat403"];
+        };
+    };
+    ambilTutupBuku: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pengajuan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TutupBuku"];
+                };
+            };
+            401: components["responses"]["Galat401"];
+            403: components["responses"]["Galat403"];
+            404: components["responses"]["Galat404"];
+        };
+    };
+    setujuiTutupBuku: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description MENUNGGU_PENGELOLA */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TutupBuku"];
+                };
+            };
+            401: components["responses"]["Galat401"];
+            403: components["responses"]["Galat403"];
+            404: components["responses"]["Galat404"];
+            409: components["responses"]["Galat409"];
+        };
+    };
+    sahkanTutupBuku: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description DISAHKAN */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TutupBuku"];
+                };
+            };
+            401: components["responses"]["Galat401"];
+            403: components["responses"]["Galat403"];
+            404: components["responses"]["Galat404"];
+            409: components["responses"]["Galat409"];
+        };
+    };
+    tolakTutupBuku: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlasanInput"];
+            };
+        };
+        responses: {
+            /** @description DITOLAK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TutupBuku"];
+                };
+            };
+            400: components["responses"]["Galat400"];
+            401: components["responses"]["Galat401"];
+            403: components["responses"]["Galat403"];
+            404: components["responses"]["Galat404"];
+            409: components["responses"]["Galat409"];
         };
     };
 }
