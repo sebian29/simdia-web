@@ -82,7 +82,7 @@ export const INFO_LAPORAN: Record<JenisLaporan, InfoLaporan> = {
 	rekapitulasi: {
 		grup: 'Posisi persediaan',
 		singkat: 'Rekapitulasi',
-		uraian: 'Saldo dan mutasi per urusan, bidang, satuan kerja, atau sub satuan kerja.'
+		uraian: 'Persediaan akhir per urusan, bidang, satuan kerja, atau sub satuan kerja.'
 	},
 	'berita-acara-opname': {
 		grup: 'Stock opname',

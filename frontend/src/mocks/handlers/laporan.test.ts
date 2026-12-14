@@ -318,7 +318,7 @@ describe('rekapitulasi per level unit kerja', () => {
 	};
 	const uraian = (t: Tabel, kolom: string) => sebut(t).map((b) => b[kolom]);
 
-	test('total tiap tingkat sama dengan laporan mutasi unit yang sama', async () => {
+	test('nilai total tiap tingkat sama dengan saldo akhir laporan mutasi unit yang sama', async () => {
 		await skenario();
 		sebagai('p-auditor');
 		const acuan = totalnya(
@@ -327,31 +327,40 @@ describe('rekapitulasi per level unit kerja', () => {
 
 		for (const tingkat of ['urusan', 'bidang', 'opd', 'sub'] as const) {
 			const total = totalnya(await rekap(tingkat));
-			for (const k of [
-				'Saldo Awal (Rp)',
-				'Nilai Mutasi Tambah (Rp)',
-				'Nilai Mutasi Kurang (Rp)',
-				'Saldo Akhir (Rp)'
-			]) {
-				expect(total[k], `${tingkat} ${k}`).toBe(acuan[k]);
-			}
+			expect(total['Nilai Total (Rp)'], tingkat).toBe(acuan['Saldo Akhir (Rp)']);
 		}
+	});
+
+	test('kolom dan judul mengikuti format IV.I.17 tanpa tanda tangan', async () => {
+		await skenario();
+
+		const t = await rekap('opd');
+
+		expect(t.kolom.map((k) => k.judul)).toEqual([
+			'No.',
+			'Nama Pengguna Barang',
+			'Kode Barang',
+			'Nama Barang',
+			'Jumlah',
+			'Nilai Total (Rp)'
+		]);
+		expect(t.judul.slice(0, 2)).toEqual(['REKAPITULASI PERSEDIAAN', 'MENURUT JENIS']);
+		expect(t.judul).toContain('SEMESTER II');
+		expect(t.ttd).toEqual([]);
+		expect(new Set(uraian(t, 'Kode Barang'))).toEqual(new Set(['1.1.7']));
 	});
 
 	test('baris mengikuti tingkat: urusan, bidang, OPD, lalu sub satuan kerja', async () => {
 		await skenario();
 
-		expect(uraian(await rekap('urusan'), 'Urusan')).toEqual([
-			'Pemerintah Daerah Contoh',
-			'URUSAN WAJIB PELAYANAN DASAR'
-		].sort((a) => (a.startsWith('URUSAN') ? 1 : -1)));
-		expect(uraian(await rekap('bidang'), 'Bidang')).toContain('Kesehatan');
-		expect(uraian(await rekap('opd'), 'Satuan kerja (OPD)')).toEqual([
-			'Pemerintah Daerah Contoh',
+		// Unit puncak tanpa persediaan sendiri tidak ikut ditulis.
+		expect(uraian(await rekap('urusan'), 'Nama Urusan')).toEqual(['URUSAN WAJIB PELAYANAN DASAR']);
+		expect(uraian(await rekap('bidang'), 'Nama Bidang')).toContain('Kesehatan');
+		expect(uraian(await rekap('opd'), 'Nama Pengguna Barang')).toEqual([
 			'Dinas Contoh A',
 			'Dinas Contoh B'
 		]);
-		expect(uraian(await rekap('sub'), 'Sub satuan kerja')).toContain('UPT Contoh A');
+		expect(uraian(await rekap('sub'), 'Nama Sub Satuan Kerja')).toContain('UPT Contoh A');
 	});
 
 	test('tingkat tidak dikenal ditolak', async () => {

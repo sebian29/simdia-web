@@ -199,7 +199,8 @@ test('laporan persediaan menampilkan total yang seimbang, kepala, dan tanda tang
 	const rekap = page.getByRole('table', { name: 'Rekapitulasi Persediaan per Unit Kerja' });
 	for (const tingkat of ['Urusan', 'Bidang']) {
 		await page.getByLabel('Tingkat rekap').selectOption({ label: tingkat });
-		await expect(page.getByRole('article')).toContainText(`PER ${tingkat.toUpperCase()}`);
+		await expect(page.getByRole('article')).toContainText('MENURUT JENIS');
+		await expect(rekap.getByRole('columnheader', { name: `Nama ${tingkat}` })).toBeVisible();
 		const jumlah = await rekap.locator('tfoot tr > *').allTextContents();
 		expect(sen(jumlah.at(-1)!)).toBe(akhir);
 	}

@@ -297,6 +297,12 @@ function contoh(): DataMock {
 // Di Node tidak ada window, jadi data hanya hidup di memori.
 const penyimpanan = () => (typeof window === 'undefined' ? undefined : window.localStorage);
 
+/** Salah ketik dari berkas sumber yang sudah terlanjur tersimpan di peramban. */
+const EJAAN: Record<string, string> = {
+	'Dinas Tanaman Pangan dan Horticultura': 'Dinas Tanaman Pangan dan Hortikultura',
+	'Badan Pengelolaan Pajak dan Restribusi Daerah': 'Badan Pengelolaan Pajak dan Retribusi Daerah'
+};
+
 /** Data contoh besar tidak muat di localStorage; yang disimpan hanya dokumen yang berbeda. */
 const KUNCI_BESAR = 'simdia.mock.besar.v3';
 type Simpanan = { acuan: string; data: DataMock; ubahan: DataMock['transaksi'] };
@@ -346,6 +352,8 @@ export const db = {
 			// Data tersimpan lama belum punya master satuan.
 			data.satuan ??= satuanContoh();
 			data.pekerjaan ??= [];
+			for (const u of data.unit) u.nama = EJAAN[u.nama] ?? u.nama;
+			for (const p of data.pengguna) if (p.unitNama) p.unitNama = EJAAN[p.unitNama] ?? p.unitNama;
 		}
 		return data;
 	},

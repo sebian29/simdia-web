@@ -437,31 +437,44 @@ function kelompok(u: Unit, tingkat: TingkatRekap): [kode: string, nama: string] 
 	return [bidang!, urusan.bidang.find((b) => b.kode === bidang)?.nama ?? bidang!];
 }
 
+/** Judul kolom unit per tingkat; format aslinya dirinci per Pengguna Barang (satuan kerja). */
+const KOLOM_TINGKAT: Record<TingkatRekap, string> = {
+	urusan: 'Nama Urusan',
+	bidang: 'Nama Bidang',
+	opd: 'Nama Pengguna Barang',
+	sub: 'Nama Sub Satuan Kerja'
+};
+
+/** Jenis barang persediaan pada kodefikasi. */
+const JENIS_PERSEDIAAN = '1.1.7';
+
 /**
- * Saldo awal, mutasi, dan saldo akhir per kelompok unit. Dihitung sekali lewat seluruh gerak lalu
- * dijumlahkan, jadi totalnya sama dengan laporan mutasi untuk unit yang sama.
+ * IV.I.17: persediaan akhir periode per kelompok unit, menurut jenis. Dihitung sekali lewat seluruh
+ * gerak, jadi total nilainya sama dengan saldo akhir pada laporan mutasi untuk unit yang sama.
  */
 function rekapitulasi(p: Permintaan) {
-	const perUnit = new Map<string, number[]>();
+	const perUnit = new Map<string, { qty: number; nilai: number }>();
 	for (const barang of db.data.barang) {
 		for (const g of db.ingat(`gerak:${barang.id}`, () => gerakBarang(barang))) {
 			if (!p.unit.has(g.unitId) || g.transaksi.tanggal > p.sampai) continue;
-			let angka = perUnit.get(g.unitId);
-			if (!angka) perUnit.set(g.unitId, (angka = [0, 0, 0, 0]));
-			const masuk = g.arah === 'MASUK';
-			const tanda = masuk ? g.nilai : -g.nilai;
-			if (g.transaksi.tanggal < p.dari) angka[0] += tanda;
-			else angka[masuk ? 1 : 2] += g.nilai;
-			angka[3] += tanda;
+			let saldo = perUnit.get(g.unitId);
+			if (!saldo) perUnit.set(g.unitId, (saldo = { qty: 0, nilai: 0 }));
+			const tanda = g.arah === 'MASUK' ? 1 : -1;
+			saldo.qty += tanda * g.qty;
+			saldo.nilai += tanda * g.nilai;
 		}
 	}
-	const per = new Map<string, { kode: string; nama: string; angka: number[] }>();
+	const per = new Map<string, { kode: string; nama: string; qty: number; nilai: number }>();
 	for (const u of db.data.unit) {
 		if (!p.unit.has(u.id)) continue;
+		const saldo = perUnit.get(u.id);
+		// Unit puncak bukan Pengguna Barang; hanya ditulis bila menyimpan persediaan sendiri.
+		if (u.parentId === null && !saldo?.qty && !saldo?.nilai) continue;
 		const [kode, nama] = kelompok(u, p.tingkat);
-		const ada = per.get(kode) ?? { kode, nama, angka: [0, 0, 0, 0] };
+		const ada = per.get(kode) ?? { kode, nama, qty: 0, nilai: 0 };
 		per.set(kode, ada);
-		perUnit.get(u.id)?.forEach((n, i) => (ada.angka[i] += n));
+		ada.qty += saldo?.qty ?? 0;
+		ada.nilai += saldo?.nilai ?? 0;
 	}
 	const daftar = [...per.values()].sort((a, b) =>
 		a.kode.localeCompare(b.kode, 'id', { numeric: true })
@@ -470,21 +483,19 @@ function rekapitulasi(p: Permintaan) {
 	const hasil = tabel<Baris>(
 		[
 			[teks('No.'), (_, n) => String(n + 1)],
-			[teks('Kode'), (x) => x.kode],
-			[teks(NAMA_TINGKAT[p.tingkat]), (x) => x.nama],
-			[uang('Saldo Awal (Rp)'), (x) => dariSen(x.angka[0])],
-			[uang('Nilai Mutasi Tambah (Rp)'), (x) => dariSen(x.angka[1])],
-			[uang('Nilai Mutasi Kurang (Rp)'), (x) => dariSen(x.angka[2])],
-			[uang('Saldo Akhir (Rp)'), (x) => dariSen(x.angka[3])]
+			[teks(KOLOM_TINGKAT[p.tingkat]), (x) => x.nama],
+			[teks('Kode Barang'), () => JENIS_PERSEDIAAN],
+			[teks('Nama Barang'), () => namaKode(JENIS_PERSEDIAAN)],
+			[banyak('Jumlah'), (x) => dariSen(x.qty)],
+			[uang('Nilai Total (Rp)'), (x) => dariSen(x.nilai)]
 		],
 		daftar
 	);
 	const total = daftar.length
-		? barisTotal(
-				hasil.kolom,
-				2,
-				Object.fromEntries([0, 1, 2, 3].map((i) => [i + 3, jumlah(daftar, (x) => x.angka[i])]))
-			)
+		? barisTotal(hasil.kolom, 1, {
+				4: jumlah(daftar, (x) => x.qty),
+				5: jumlah(daftar, (x) => x.nilai)
+			})
 		: [];
 	return { ...hasil, total };
 }
@@ -715,18 +726,15 @@ function susun(jenis: JenisLaporan, p: Permintaan): Skema['TabelLaporan'] {
 				...kosong,
 				...rekapitulasi(p),
 				judul: [
-					`REKAPITULASI PERSEDIAAN PER ${NAMA_TINGKAT[p.tingkat].toUpperCase()}`,
-					`${sebutan(unit)} ${unit.nama}`.toUpperCase(),
+					'REKAPITULASI PERSEDIAAN',
+					'MENURUT JENIS',
+					[identitas.provinsi, identitas.kabupatenKota].filter(Boolean).join(', ').toUpperCase(),
+					// Tambahan untuk rekap yang tidak mencakup seluruh pemerintah daerah.
+					unit.parentId === null ? '' : `${sebutan(unit)} ${unit.nama}`.toUpperCase(),
 					...periode.semester,
 					...periode.tahun
-				],
-				kepala: {
-					...pemda,
-					Provinsi: identitas.provinsi || '-',
-					'Kabupaten/Kota': identitas.kabupatenKota || '-',
-					...(periode.semesterPas ? {} : rentang)
-				},
-				ttd: satuTtd
+				].filter(Boolean),
+				kepala: { ...pemda, ...(periode.semesterPas ? {} : rentang) }
 			};
 		case 'daftar-rusak':
 			return {

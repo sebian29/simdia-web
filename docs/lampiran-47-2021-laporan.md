@@ -175,3 +175,15 @@ Rekapitulasi forms: IV.I.11 (p. 1047: Kode Barang, Nama Barang, Jumlah, Nilai To
 - Seen or located but not compared: II.I.1 (p. 245) and II.I.6 to II.I.9 (pp. 256-263), which are source documents the app does not report; II.I.2 (p. 248, input form for rusak/usang).
 - Located by page text only, table not opened: IV.I.4, IV.I.5 (pp. 1043-1044), IV.I.12, IV.I.13 (pp. 1048-1049), IV.I.6-9 and 14-17 (pp. 1237-1244), IV.L.1.3, IV.L.1.4 (pp. 1281-1282), II.O.4.10 (around p. 645).
 - Code references use `frontend/src/mocks/handlers/laporan.ts`. These are mock layouts; a real backend or PDF/Excel export (currently 501) is outside this comparison.
+
+## 8. Rekapitulasi per unit kerja (ditambahkan 2026-12-14)
+
+Dipakai: **Format IV.I.17, p. 1244**, `REKAPITULASI PERSEDIAAN / MENURUT JENIS / PROVINSI, KABUPATEN/KOTA / SEMESTER / TAHUN`.
+Kolom: `No` | `Nama Pengguna Barang` | `Kode Barang` | `Nama Barang` | `Jumlah` | `Nilai Total (Rp)`; tanpa tanda tangan.
+Halaman ini dibaca sebagai teks (`pdftotext`), bukan gambar, jadi tata letak selnya belum dicocokkan secara visual.
+
+Penyesuaian aplikasi:
+- Tingkat urusan, bidang, dan sub satuan kerja tidak ada di lampiran; hanya judul kolom unit yang berbeda.
+- Baris `Jumlah` ditambahkan.
+- `Jumlah` menjumlahkan seluruh barang dalam satuan dasarnya masing-masing.
+- Rekap yang tidak mencakup seluruh pemda diberi baris judul nama unit.
