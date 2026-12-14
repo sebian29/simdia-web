@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ke } from '#lib/alamat.ts';
 	import { ambil, api, GalatApi } from '#lib/api/client.ts';
 	import { sesi, siapkanCsrf } from '#lib/auth.svelte.ts';
 	import Avatar from '#lib/komponen/Avatar.svelte';
@@ -129,7 +130,7 @@
 				{/each}
 			</dd>
 		</dl>
-		<a href="/ganti-password">Ganti password</a>
+		<a href={ke('/ganti-password')}>Ganti password</a>
 	</section>
 
 	<section class="kartu" id="tampilan" aria-labelledby="judul-tampilan">

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ke } from '#lib/alamat.ts';
 	import { page } from '$app/state';
 	import { dariSen, keSen, rupiah, tulisJumlah } from '#lib/angka.ts';
 	import { ambil, api, GalatApi } from '#lib/api/client.ts';
@@ -158,7 +159,7 @@
 					<dt>Asal</dt>
 					<dd>
 						{#if sesi.punya('opname:baca')}
-							<a href="/opname/{t.opnameId}">Koreksi hasil stock opname</a>
+							<a href={ke(`/opname/${t.opnameId}`)}>Koreksi hasil stock opname</a>
 						{:else}
 							Koreksi hasil stock opname
 						{/if}

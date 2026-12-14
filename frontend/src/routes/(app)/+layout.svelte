@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { jalurAplikasi, ke } from '#lib/alamat.ts';
 	import { onMount, untrack } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -27,10 +28,11 @@
 	);
 	let peran = $derived(sesi.saya?.peran[0]);
 	// Halaman transaksi sudah punya tombol catatnya sendiri.
+	let jalur = $derived(jalurAplikasi(page.url.pathname));
 	let tawarkanCatat = $derived(
-		sesi.punya('transaksi:buat') && !page.url.pathname.startsWith('/transaksi')
+		sesi.punya('transaksi:buat') && !jalur.startsWith('/transaksi')
 	);
-	let hakWajib = $derived(hakHalaman(page.url.pathname));
+	let hakWajib = $derived(hakHalaman(jalur));
 	let diperiksa = $state(false);
 	let galat = $state('');
 
@@ -57,8 +59,8 @@
 		if (!diperiksa || boleh) return;
 		const halaman = sesi.saya ? '/ganti-password' : '/masuk';
 		untrack(() => {
-			const lanjut = encodeURIComponent(page.url.pathname + page.url.search);
-			goto(`${halaman}?lanjut=${lanjut}`, { replace: true });
+			const lanjut = encodeURIComponent(jalurAplikasi(page.url.pathname) + page.url.search);
+			goto(ke(`${halaman}?lanjut=${lanjut}`), { replace: true });
 		});
 	});
 
@@ -96,7 +98,7 @@
 	}
 
 	function sedangDibuka(href: string) {
-		return page.url.pathname === href || page.url.pathname.startsWith(`${href}/`);
+		return jalur === href || jalur.startsWith(`${href}/`);
 	}
 </script>
 
@@ -129,7 +131,7 @@
 			<CariMenu {menu} />
 			<div class="aksi">
 				{#if tawarkanCatat}
-					<a class="tombol utama" href="/transaksi/baru"><Ikon nama="tambah" /> <span>Dokumen baru</span></a>
+					<a class="tombol utama" href={ke('/transaksi/baru')}><Ikon nama="tambah" /> <span>Dokumen baru</span></a>
 				{/if}
 				<TombolTema />
 				<MenuPengguna onkeluar={keluarAkun} />
@@ -144,7 +146,7 @@
 			<div class="daftar">
 				<ul>
 					<li>
-						<a href="/" title="Beranda" aria-current={page.url.pathname === '/' ? 'page' : undefined}>
+						<a href={ke('/')} title="Beranda" aria-current={jalur === '/' ? 'page' : undefined}>
 							<Ikon nama="beranda" /> <span class="teks">Beranda</span>
 						</a>
 					</li>
@@ -155,7 +157,7 @@
 						{#each g.butir as item (item.href)}
 							<li>
 								<a
-									href={item.href}
+									href={ke(item.href)}
 									title={item.label}
 									aria-current={sedangDibuka(item.href) ? 'page' : undefined}
 								>
@@ -186,7 +188,7 @@
 			{#if hakWajib && !sesi.punya(hakWajib)}
 				<h1>Akses ditolak</h1>
 				<p role="alert">Anda tidak berhak membuka halaman ini.</p>
-				<p><a class="tombol" href="/">Kembali ke Beranda</a></p>
+				<p><a class="tombol" href={ke('/')}>Kembali ke Beranda</a></p>
 			{:else}
 				{@render children()}
 			{/if}

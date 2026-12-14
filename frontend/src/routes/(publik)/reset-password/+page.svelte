@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ke } from '#lib/alamat.ts';
 	import { page } from '$app/state';
 	import { ambil, api } from '#lib/api/client.ts';
 	import { siapkanCsrf } from '#lib/auth.svelte.ts';
@@ -46,7 +47,7 @@
 {/if}
 
 {#if selesai}
-	<p><a href="/masuk">Masuk</a></p>
+	<p><a href={ke('/masuk')}>Masuk</a></p>
 {:else}
-	<p><a href="/lupa-password">Minta tautan baru</a></p>
+	<p><a href={ke('/lupa-password')}>Minta tautan baru</a></p>
 {/if}

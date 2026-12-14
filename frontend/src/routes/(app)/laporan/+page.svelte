@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ke } from '#lib/alamat.ts';
 	import Ikon from '#lib/komponen/Ikon.svelte';
 	import { INFO_LAPORAN, JUDUL_LAPORAN, type JenisLaporan } from '#lib/laporan.ts';
 	import KepalaHalaman from '#lib/komponen/KepalaHalaman.svelte';
@@ -16,7 +17,7 @@
 	<ul>
 		{#each semua.filter((j) => INFO_LAPORAN[j].grup === g) as jenis (jenis)}
 			<li>
-				<a href="/laporan/{jenis}" aria-labelledby="j-{jenis}" aria-describedby="u-{jenis}">
+				<a href={ke(`/laporan/${jenis}`)} aria-labelledby="j-{jenis}" aria-describedby="u-{jenis}">
 					<span class="ikon"><Ikon nama="laporan" /></span>
 					<span>
 						<strong id="j-{jenis}">{JUDUL_LAPORAN[jenis]}</strong>

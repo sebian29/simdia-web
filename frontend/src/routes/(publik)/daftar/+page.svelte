@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ke } from '#lib/alamat.ts';
 	import { onMount } from 'svelte';
 	import { ambil, api, GalatApi } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.d.ts';
@@ -95,4 +96,4 @@
 	</form>
 {/if}
 
-<p>Sudah punya akun? <a href="/masuk">Masuk</a></p>
+<p>Sudah punya akun? <a href={ke('/masuk')}>Masuk</a></p>

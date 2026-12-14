@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ke } from '#lib/alamat.ts';
 	import { sesi } from '#lib/auth.svelte.ts';
 	import { judulPeran } from '#lib/peran.ts';
 	import { tema, type Preferensi } from '#lib/tema.svelte.ts';
@@ -32,8 +33,8 @@
 					{#if peran}<small>{judulPeran(peran.kode)}, {peran.unitNama}</small>{/if}
 				</div>
 			</div>
-			<a class="butir" href="/profil" onclick={tutup}><Ikon nama="profil" /> Profil saya</a>
-			<a class="butir" href="/profil#tampilan" onclick={tutup}>
+			<a class="butir" href={ke('/profil')} onclick={tutup}><Ikon nama="profil" /> Profil saya</a>
+			<a class="butir" href={ke('/profil#tampilan')} onclick={tutup}>
 				<Ikon nama="tampilan" /> Pengaturan tampilan
 			</a>
 			<fieldset>
@@ -51,7 +52,7 @@
 					</label>
 				{/each}
 			</fieldset>
-			<a class="butir" href="/ganti-password" onclick={tutup}
+			<a class="butir" href={ke('/ganti-password')} onclick={tutup}
 				><Ikon nama="kunci" /> Ganti password</a
 			>
 			<button type="button" class="butir" onclick={onkeluar}><Ikon nama="keluar" /> Keluar</button>

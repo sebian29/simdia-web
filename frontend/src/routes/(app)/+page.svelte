@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ke } from '#lib/alamat.ts';
 	import { onMount } from 'svelte';
 	import { dariSen, keSen, rupiah, tulisJumlah } from '#lib/angka.ts';
 	import { ambil, api, GalatApi } from '#lib/api/client.ts';
@@ -140,7 +141,7 @@
 			{:else}
 				<p>Belum ada nilai persediaan.</p>
 				{#if sesi.punya('transaksi:buat')}
-					<a href="/transaksi/baru">Catat saldo awal atau pembelian</a>
+					<a href={ke('/transaksi/baru')}>Catat saldo awal atau pembelian</a>
 				{/if}
 			{/if}
 		</section>
@@ -161,7 +162,7 @@
 {:else}
 	<ul class="pintasan">
 		{#each menu as item (item.href)}
-			<li><a href={item.href}><Ikon nama={item.ikon} /> Buka {item.label.toLowerCase()}</a></li>
+			<li><a href={ke(item.href)}><Ikon nama={item.ikon} /> Buka {item.label.toLowerCase()}</a></li>
 		{/each}
 	</ul>
 {/if}

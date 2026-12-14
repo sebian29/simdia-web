@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ke } from '#lib/alamat.ts';
 	import { page } from '$app/state';
 	import { angkaAmbigu, dariSen, keDesimal, keSen, rupiah, tulisJumlah } from '#lib/angka.ts';
 	import { ambil, api, GalatApi } from '#lib/api/client.ts';
@@ -404,7 +405,7 @@
 		{#if o.status === 'SAH'}
 			<p>
 				Selisih dicatat sebagai transaksi koreksi bernomor {o.nomorBa}.
-				<a href="/transaksi">Lihat daftar transaksi</a>
+				<a href={ke('/transaksi')}>Lihat daftar transaksi</a>
 			</p>
 		{:else if o.status === 'BATAL'}
 			<p>Transaksi koreksi bernomor {o.nomorBa} sudah dibatalkan.</p>

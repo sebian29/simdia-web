@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ke } from '#lib/alamat.ts';
 	import { goto } from '$app/navigation';
 	import type { MenuItem } from '#lib/menu.ts';
 	import Ikon from './Ikon.svelte';
@@ -27,7 +28,7 @@
 		event.preventDefault();
 		if (!hasil[0]) return;
 		dialog?.close();
-		goto(hasil[0].href);
+		goto(ke(hasil[0].href));
 	}
 </script>
 
@@ -45,7 +46,7 @@
 		<ul>
 			{#each hasil as m (m.href)}
 				<li>
-					<a href={m.href} onclick={() => dialog?.close()}><Ikon nama={m.ikon} /> {m.label}</a>
+					<a href={ke(m.href)} onclick={() => dialog?.close()}><Ikon nama={m.ikon} /> {m.label}</a>
 				</li>
 			{/each}
 		</ul>

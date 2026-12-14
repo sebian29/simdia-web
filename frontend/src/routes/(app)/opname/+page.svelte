@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ke } from '#lib/alamat.ts';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { ambil, api, GalatApi } from '#lib/api/client.ts';
@@ -91,7 +92,7 @@
 				}
 			})
 		);
-		await goto(`/opname/${hasil.id}`);
+		await goto(ke(`/opname/${hasil.id}`));
 	}
 </script>
 
@@ -152,7 +153,7 @@
 <h2>Daftar opname</h2>
 
 {#snippet rincian(o: Opname)}
-	<a href="/opname/{o.id}" aria-label="Rincian opname {nama(o.unitId)} {o.tanggal}">Rincian</a>
+	<a href={ke(`/opname/${o.id}`)} aria-label="Rincian opname {nama(o.unitId)} {o.tanggal}">Rincian</a>
 {/snippet}
 
 <Tabel

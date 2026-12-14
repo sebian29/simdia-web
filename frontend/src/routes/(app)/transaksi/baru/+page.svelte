@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ke } from '#lib/alamat.ts';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import {
@@ -335,7 +336,7 @@
 				body: susun()
 			})
 		);
-		await goto(`/transaksi/${hasil.id}`);
+		await goto(ke(`/transaksi/${hasil.id}`));
 	}
 </script>
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { jalurAplikasi, ke } from '#lib/alamat.ts';
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -27,8 +28,8 @@
 	$effect(() => {
 		if (!diperiksa || sesi.saya) return;
 		untrack(() => {
-			const lanjut = encodeURIComponent(page.url.pathname + page.url.search);
-			goto(`/masuk?lanjut=${lanjut}`, { replace: true });
+			const lanjut = encodeURIComponent(jalurAplikasi(page.url.pathname) + page.url.search);
+			goto(ke(`/masuk?lanjut=${lanjut}`), { replace: true });
 		});
 	});
 
@@ -36,7 +37,7 @@
 		await siapkanCsrf();
 		await ambil(api.POST('/api/auth/ganti-password', { body: { passwordLama, passwordBaru } }));
 		await sesi.muat();
-		await goto(tujuanAman(page.url.searchParams.get('lanjut')), { replace: true });
+		await goto(ke(tujuanAman(page.url.searchParams.get('lanjut'))), { replace: true });
 	}
 
 	async function keluarAkun() {
@@ -92,6 +93,6 @@
 	{#if sesi.saya.wajibGantiPassword}
 		<p><button type="button" class="sekunder" onclick={keluarAkun}>Keluar</button></p>
 	{:else}
-		<p><a href="/">Kembali ke beranda</a></p>
+		<p><a href={ke('/')}>Kembali ke beranda</a></p>
 	{/if}
 {/if}

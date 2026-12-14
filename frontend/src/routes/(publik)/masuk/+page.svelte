@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ke } from '#lib/alamat.ts';
 	import type { Component } from 'svelte';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -39,10 +40,10 @@
 		} catch (galat) {
 			// Sesi lain di peramban ini masih harus mengganti password.
 			if (!(galat instanceof GalatApi && galat.kode === 'WAJIB_GANTI_PASSWORD')) throw galat;
-			await goto('/ganti-password');
+			await goto(ke('/ganti-password'));
 			return;
 		}
-		await goto(tujuanAman(page.url.searchParams.get('lanjut')), { replace: true });
+		await goto(ke(tujuanAman(page.url.searchParams.get('lanjut'))), { replace: true });
 	}
 </script>
 
@@ -75,7 +76,7 @@
 	<button type="submit" disabled={formulir.mengirim}>Masuk</button>
 </form>
 
-<p><a href="/lupa-password">Lupa password</a></p>
-<p>Belum punya akun? <a href="/daftar">Daftar</a></p>
+<p><a href={ke('/lupa-password')}>Lupa password</a></p>
+<p>Belum punya akun? <a href={ke('/daftar')}>Daftar</a></p>
 
 {#if AkunDemo}<AkunDemo onpilih={isiAkun} />{/if}

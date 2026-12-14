@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ke } from '#lib/alamat.ts';
 	import { ambil, api } from '#lib/api/client.ts';
 	import { siapkanCsrf } from '#lib/auth.svelte.ts';
 	import { Formulir } from '#lib/formulir.svelte.ts';
@@ -44,4 +45,4 @@
 	</form>
 {/if}
 
-<p><a href="/masuk">Kembali ke halaman masuk</a></p>
+<p><a href={ke('/masuk')}>Kembali ke halaman masuk</a></p>

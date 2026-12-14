@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ke } from '#lib/alamat.ts';
 	import { onMount } from 'svelte';
 	import { rupiah } from '#lib/angka.ts';
 	import { ambil, api, GalatApi } from '#lib/api/client.ts';
@@ -55,7 +56,7 @@
 <KepalaHalaman judul="Transaksi">
 	{#snippet aksi()}
 		{#if sesi.punya('transaksi:buat')}
-			<a class="tombol utama" href="/transaksi/baru">Transaksi baru</a>
+			<a class="tombol utama" href={ke('/transaksi/baru')}>Transaksi baru</a>
 		{/if}
 	{/snippet}
 </KepalaHalaman>
@@ -63,7 +64,7 @@
 {#if galatUnit}<p role="alert">{galatUnit}</p>{/if}
 
 {#snippet rincian(t: Transaksi)}
-	<a href="/transaksi/{t.id}" aria-label="Rincian {t.nomorDokumen}">Rincian</a>
+	<a href={ke(`/transaksi/${t.id}`)} aria-label="Rincian {t.nomorDokumen}">Rincian</a>
 {/snippet}
 
 <Tabel

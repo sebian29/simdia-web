@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ke } from '#lib/alamat.ts';
 	import type { Snippet } from 'svelte';
 
 	type Props = {
@@ -16,7 +17,7 @@
 
 {#if induk}
 	<p class="remah tak-cetak">
-		<a href={induk.href}>{induk.label}</a> <span aria-hidden="true">/</span>
+		<a href={ke(induk.href)}>{induk.label}</a> <span aria-hidden="true">/</span>
 	</p>
 {/if}
 <div class="kepala">

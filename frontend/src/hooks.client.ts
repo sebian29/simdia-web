@@ -1,4 +1,5 @@
 import type { ClientInit } from '@sveltejs/kit/hooks';
+import { ke } from '#lib/alamat.ts';
 
 export const init: ClientInit = async () => {
 	// Harus import.meta.env, bukan $app/env/public: konstanta lintas modul membuang
@@ -12,6 +13,9 @@ export const init: ClientInit = async () => {
 			// Disusun sekarang supaya permintaan pertama tidak menunggu.
 			void db.data;
 		}
-		await worker.start({ onUnhandledFrame: 'bypass' });
+		await worker.start({
+			onUnhandledFrame: 'bypass',
+			serviceWorker: { url: ke('/mockServiceWorker.js') }
+		});
 	}
 };

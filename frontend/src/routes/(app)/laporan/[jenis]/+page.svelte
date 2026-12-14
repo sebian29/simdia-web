@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ke } from '#lib/alamat.ts';
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { rupiah } from '#lib/angka.ts';
@@ -173,7 +174,7 @@
 <svelte:head><title>{judul ?? 'Laporan'} - SIMDIA</title></svelte:head>
 
 <div class="tak-cetak">
-	<p class="remah"><a href="/laporan">Laporan</a> <span aria-hidden="true">/</span></p>
+	<p class="remah"><a href={ke('/laporan')}>Laporan</a> <span aria-hidden="true">/</span></p>
 	<div class="judul">
 		<div>
 			<h1>{judul ?? 'Laporan tidak ditemukan'}</h1>
@@ -191,7 +192,7 @@
 
 	<nav class="tab" aria-label="Jenis laporan">
 		{#each semuaJenis as j (j)}
-			<a href="/laporan/{j}" aria-current={j === jenis ? 'page' : undefined}>
+			<a href={ke(`/laporan/${j}`)} aria-current={j === jenis ? 'page' : undefined}>
 				{INFO_LAPORAN[j].singkat}
 			</a>
 		{/each}

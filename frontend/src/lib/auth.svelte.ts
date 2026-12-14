@@ -1,3 +1,4 @@
+import { ke } from '#lib/alamat.ts';
 import { ambil, api, GalatApi } from './api/client.ts';
 import type { components } from './api/schema.d.ts';
 
@@ -53,5 +54,5 @@ export async function keluar(): Promise<void> {
 		if (!(galat instanceof GalatApi && galat.status === 401)) throw galat;
 	}
 	// Muat ulang penuh supaya tidak ada data akun sebelumnya yang tersisa di memori.
-	location.assign('/masuk');
+	location.assign(ke('/masuk'));
 }

@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts" generics="T">
+	import { ke } from '#lib/alamat.ts';
 	import type { Snippet } from 'svelte';
 	import { UKURAN_HALAMAN } from '#lib/daftar.svelte.ts';
 	import type { Lembar } from '#lib/ekspor.ts';
@@ -180,7 +181,7 @@
 								{#each kolom as k (k.judul)}
 									<td class:angka={k.angka}>
 										{#if k.tautan}
-											<a href={k.tautan(baris)}>{k.isi(baris)}</a>
+											<a href={ke(k.tautan(baris))}>{k.isi(baris)}</a>
 										{:else if k.klik?.(baris)}
 											<button type="button" class="nama" onclick={k.klik(baris)}>
 												{k.isi(baris)}
