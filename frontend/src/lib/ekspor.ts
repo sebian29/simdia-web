@@ -1,5 +1,6 @@
 /** Membuat berkas Excel dan PDF di browser. Pustakanya baru diunduh saat dipakai. */
 import type { CellInput } from 'jspdf-autotable';
+import { tanggalAngka } from './periode.ts';
 
 export type Lembar = {
 	judul: string;
@@ -49,13 +50,20 @@ const angka = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
 const uang = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export function teksPdf(isi: string | number, rupiah: boolean): string {
-	const teks = typeof isi === 'number' ? (rupiah ? uang : angka).format(isi) : isi;
+	const teks = typeof isi === 'number' ? (rupiah ? uang : angka).format(isi) : tanggalAngka(isi);
 	// Font bawaan PDF tidak punya tanda ≈ maupun spasi tak terputus.
 	return teks.replaceAll('≈', '~').replaceAll(' ', ' ');
 }
 
 export const formatExcel = (isi: number, rupiah: boolean) =>
 	rupiah || !Number.isInteger(isi) ? '#,##0.00' : '#,##0';
+
+/** Tanggal menjadi sel tanggal sungguhan, supaya bisa diurutkan dan disaring di Excel. */
+export function selExcel(isi: string | number, rupiah: boolean) {
+	if (typeof isi === 'number') return { value: isi, format: formatExcel(isi, rupiah) };
+	if (tanggalAngka(isi) === isi) return { value: isi };
+	return { type: Date, value: new Date(`${isi}T00:00:00Z`), format: 'dd/mm/yyyy' };
+}
 
 /** Kolom berurutan bergrup sama menjadi satu sel judul selebar jumlahnya. */
 export function gabungGrup(grup: string[]) {
@@ -93,10 +101,7 @@ export async function keExcel(l: Lembar): Promise<void> {
 		fontWeight: 'bold' as const
 	});
 	const satu = (l: Lembar) => {
-		const sel = (isi: string | number, i: number) =>
-			typeof isi === 'number'
-				? { value: isi, format: formatExcel(isi, !!l.uang?.[i]) }
-				: { value: isi };
+		const sel = (isi: string | number, i: number) => selExcel(isi, !!l.uang?.[i]);
 		const judulKolom = kepalaTabel(l);
 		return [
 			[tebal(l.judul)],

@@ -1,6 +1,7 @@
 /** Jenis laporan, dipakai bersama oleh layar dan data tiruan. */
 import { rupiah, tulisJumlah } from './angka.ts';
 import type { components } from './api/schema.d.ts';
+import { tanggalAngka } from './periode.ts';
 
 export type JenisLaporan = components['schemas']['JenisLaporan'];
 
@@ -33,7 +34,7 @@ const angka = (jenis: JenisKolom, isi: string) => jenis !== 'teks' && /^-?\d+\.\
 
 /** Isi sel untuk layar dan cetak: angka diberi pemisah ribuan menurut jenis kolomnya. */
 export function tulisSel(jenis: JenisKolom, isi: string): string {
-	if (!angka(jenis, isi)) return isi;
+	if (!angka(jenis, isi)) return tanggalAngka(isi);
 	return jenis === 'uang' ? rupiah(isi).replace('Rp', '') : tulisJumlah(isi);
 }
 

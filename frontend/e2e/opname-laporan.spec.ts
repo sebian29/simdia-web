@@ -261,7 +261,7 @@ test('kartu barang menampilkan harga beli tiap lapisan', async ({ page }) => {
 	const keluar = page
 		.getByRole('table', { name: 'Kartu Barang Persediaan' })
 		.getByRole('row')
-		.filter({ hasText: '2026-04-01' });
+		.filter({ hasText: '01/04/2026' });
 	await expect(keluar).toHaveCount(2);
 	await expect(keluar.nth(0)).toContainText('52.000,00');
 	await expect(keluar.nth(0)).toContainText('520.000,00');

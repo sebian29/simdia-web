@@ -42,6 +42,10 @@ export function semesterBerakhirTerakhir(hariIni: string): { tahun: number; seme
 	return semester === 2 ? { tahun, semester: 1 } : { tahun: tahun - 1, semester: 2 };
 }
 
+/** "2026-03-05" menjadi "05/03/2026" untuk laporan; teks lain dibiarkan. */
+export const tanggalAngka = (teks: string) =>
+	teks.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1');
+
 /** YYYY-MM-DD menjadi "14 Des 2026" untuk tampilan tabel. */
 export const tanggalPendek = (iso: string) =>
 	new Date(`${iso}T00:00:00Z`).toLocaleDateString('id-ID', {

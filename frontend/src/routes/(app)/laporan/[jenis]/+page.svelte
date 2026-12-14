@@ -23,7 +23,7 @@
 		type JenisLaporan,
 		type TingkatRekap
 	} from '#lib/laporan.ts';
-	import { NAMA_SEMESTER, rentangSemester, semesterDari } from '#lib/periode.ts';
+	import { NAMA_SEMESTER, rentangSemester, semesterDari, tanggalAngka } from '#lib/periode.ts';
 	import { denganInduk, potong } from '#lib/tabel.ts';
 	import { hariIni } from '#lib/transaksi.ts';
 
@@ -147,7 +147,7 @@
 		const semua = (hasil?.tabel.baris ?? []).map((sel, n) => ({ sel, n }));
 		const kata = cari.trim().toLowerCase();
 		if (!kata) return semua;
-		const cocok = semua.filter(({ sel }) => sel.some((s) => s.toLowerCase().includes(kata)));
+		const cocok = semua.filter(({ sel }) => sel.some((s) => tanggalAngka(s).toLowerCase().includes(kata)));
 		const tingkat = hasil?.tabel.tingkatBaris;
 		return tingkat ? denganInduk(semua, cocok, tingkat) : cocok;
 	});
